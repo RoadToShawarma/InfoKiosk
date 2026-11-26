@@ -40,7 +40,7 @@ public sealed class KioskSettings
         _ = new SitePolicy(this);
         if (ShowMap || !string.IsNullOrWhiteSpace(MapUrl))
         {
-            var map = SitePolicy.WebUri(MapUrl);
+            var map = SitePolicy.ConfiguredWebUri(MapUrl);
             var domains = MapService == "2ГИС" ? new[] { "2gis.ru", "2gis.com" } : new[] { "yandex.ru", "yandex.com", "ya.ru", "yandex.com.tr" };
             if (map == null || !domains.Any(domain => SitePolicy.Matches(map.IdnHost, domain)))
                 throw new InvalidDataException($"Введите действительную ссылку сервиса «{MapService}».");
@@ -61,8 +61,8 @@ public sealed class KioskSettings
     {
         foreach (var link in links)
         {
-            if (link == null || string.IsNullOrWhiteSpace(link.Title) || SitePolicy.WebUri(link.Url) == null)
-                throw new InvalidDataException("Для каждой кнопки и соцсети укажите название и ссылку HTTP или HTTPS.");
+            if (link == null || string.IsNullOrWhiteSpace(link.Title) || SitePolicy.ConfiguredWebUri(link.Url) == null)
+                throw new InvalidDataException("Для каждой кнопки и соцсети укажите название и адрес сайта, например example.org.");
             ValidateImage(link.Icon);
         }
     }
@@ -143,6 +143,23 @@ internal sealed class SitePolicy
         (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
         uri.Host.Length > 0 && uri.UserInfo.Length == 0 ? uri : null;
 
+    public static Uri? ConfiguredWebUri(string? url)
+    {
+        var address = url?.Trim();
+        if (address == null || address.Length == 0)
+            return null;
+        if (WebUri(address) is { } explicitUri)
+            return explicitUri;
+
+        int endOfAuthority = address.IndexOfAny(new[] { '/', '?', '#' });
+        string authority = endOfAuthority < 0 ? address : address.Substring(0, endOfAuthority);
+        if (authority.Length == 0 || authority.EndsWith(":", StringComparison.Ordinal) || authority.Contains("\\"))
+            return null;
+
+        var uri = WebUri("https://" + address);
+        return uri != null && uri.HostNameType != UriHostNameType.Basic ? uri : null;
+    }
+
     public static bool Matches(string host, string domain) =>
         host.TrimEnd('.').Equals(domain, StringComparison.OrdinalIgnoreCase) ||
         host.TrimEnd('.').EndsWith("." + domain, StringComparison.OrdinalIgnoreCase);
@@ -219,6 +236,10 @@ internal static class SettingsStore
 
     public static void Write(KioskSettings settings, string path)
     {
+        settings.MapUrl = WithWebScheme(settings.MapUrl);
+        foreach (var link in settings.Pages.SelectMany(page => page.Links).Concat(settings.Social))
+            link.Url = WithWebScheme(link.Url);
+
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, Guid.NewGuid().ToString("N") + ".tmp");
         try
@@ -237,4 +258,9 @@ internal static class SettingsStore
                 File.Delete(temporary);
         }
     }
+
+    private static string WithWebScheme(string url) =>
+        SitePolicy.WebUri(url) == null && SitePolicy.ConfiguredWebUri(url) != null
+            ? "https://" + url.Trim()
+            : url;
 }

@@ -24,11 +24,15 @@ internal sealed class BrowserView : Grid, IDisposable
     private readonly Border scrollThumb = new() { Width = 6, CornerRadius = new CornerRadius(3) };
     private readonly Canvas scrollIndicator = new() { IsHitTestVisible = false };
     private readonly TextBlock caption = KioskUi.Text("Браузер", 16);
-    private readonly TextBlock address = KioskUi.Text("", 13, "Muted");
-    private readonly TextBlock status = KioskUi.Text("", 14, "Muted");
-    private readonly Popup controlsPopup;
+    private readonly TextBlock address = KioskUi.Text("", 15);
+    private readonly TextBlock status = KioskUi.Text("", 14);
+    private readonly Popup upPopup;
+    private readonly Popup bottomControlsPopup;
     private readonly Popup keyboardPopup;
-    private readonly Border keyboardPanel;
+    private readonly Viewbox keyboardPanel;
+    private readonly Image keyboardIcon;
+    private readonly ImageSource keyboardInactiveImage;
+    private readonly ImageSource keyboardActiveImage;
     private readonly DispatcherTimer scrollTimer = new() { Interval = TimeSpan.FromMilliseconds(220) };
     private readonly SemaphoreSlim inputQueue = new(1);
     private readonly Button back;
@@ -45,14 +49,14 @@ internal sealed class BrowserView : Grid, IDisposable
         this.owner = owner;
         policy = new SitePolicy(settings);
         titleMode = settings.BrowserTitle;
-        SetResourceReference(BackgroundProperty, "Canvas");
+        Background = Brushes.White;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition());
 
-        var chrome = new DockPanel();
-        back = BrowserButton("←", () => core?.GoBack(), "Назад");
-        forward = BrowserButton("→", () => core?.GoForward(), "Вперёд");
-        reload = BrowserButton("↻", () => core?.Reload(), "Обновить");
+        var chrome = new DockPanel { Height = 85, Margin = new Thickness(14, 0, 14, 0) };
+        back = BrowserButton(KioskUi.VisitorIcon("BrowserBack", 21, 33), () => core?.GoBack(), "Назад");
+        forward = BrowserButton(KioskUi.VisitorIcon("BrowserForward", 21, 33), () => core?.GoForward(), "Вперёд");
+        reload = BrowserButton(KioskUi.VisitorIcon("BrowserReload", 30, 30), () => core?.Reload(), "Обновить");
         back.IsEnabled = forward.IsEnabled = reload.IsEnabled = false;
 
         var navigation = new StackPanel { Orientation = Orientation.Horizontal };
@@ -62,28 +66,37 @@ internal sealed class BrowserView : Grid, IDisposable
         DockPanel.SetDock(navigation, Dock.Left);
         chrome.Children.Add(navigation);
 
-        var home = BrowserButton("✕  Меню", close, "Закрыть браузер и вернуться в меню");
-        KioskUi.Accent(home);
+        var home = BrowserButton(KioskUi.VisitorIcon("BrowserClose", 33, 33), close, "Закрыть браузер и вернуться в меню");
         DockPanel.SetDock(home, Dock.Right);
         chrome.Children.Add(home);
 
-        var titles = new StackPanel { Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         caption.TextTrimming = address.TextTrimming = TextTrimming.CharacterEllipsis;
-        caption.FontWeight = FontWeights.SemiBold;
+        caption.Foreground = address.Foreground = KioskUi.VisitorInk;
+        caption.TextAlignment = address.TextAlignment = TextAlignment.Center;
+        address.Visibility = Visibility.Collapsed;
         titles.Children.Add(caption);
         titles.Children.Add(address);
-        chrome.Children.Add(titles);
+        chrome.Children.Add(new Border
+        {
+            Background = KioskUi.BrowserSurface, CornerRadius = new CornerRadius(20),
+            Padding = new Thickness(16, 2, 16, 2), Margin = new Thickness(26, 0, 26, 0),
+            MinHeight = 40, VerticalAlignment = VerticalAlignment.Center, Child = titles
+        });
 
         var top = new StackPanel();
         top.Children.Add(chrome);
         status.Margin = new Thickness(6, 2, 6, 3);
         status.TextWrapping = TextWrapping.Wrap;
+        status.Foreground = KioskUi.BrowserGray;
+        status.TextAlignment = TextAlignment.Center;
+        status.Visibility = Visibility.Collapsed;
         top.Children.Add(status);
-        Children.Add(KioskUi.Panel(top, new Thickness(6, 2, 6, 2)));
+        Children.Add(top);
 
         var content = new DockPanel();
-        scrollTrack.SetResourceReference(Border.BackgroundProperty, "Panel");
-        scrollThumb.SetResourceReference(Border.BackgroundProperty, "Accent");
+        scrollTrack.Background = Brushes.White;
+        scrollThumb.Background = KioskUi.BrowserGray;
         scrollThumb.Visibility = Visibility.Collapsed;
         Canvas.SetLeft(scrollThumb, 2);
         scrollIndicator.Children.Add(scrollThumb);
@@ -96,15 +109,17 @@ internal sealed class BrowserView : Grid, IDisposable
         SetRow(content, 1);
         Children.Add(content);
 
-        var scrollButtons = new StackPanel();
-        scrollButtons.Children.Add(BrowserButton("↑", () => Scroll(-1), "Прокрутить вверх", true));
-        scrollButtons.Children.Add(BrowserButton("↓", () => Scroll(1), "Прокрутить вниз", true));
-        scrollButtons.Children.Add(BrowserButton("⌨", ToggleKeyboard, "Показать или скрыть клавиатуру", true));
-        controlsPopup = Overlay(scrollButtons);
-        keyboardPanel = KioskUi.Panel(new TouchKeyboard(SendKey, HideKeyboard), new Thickness(3));
-        keyboardPanel.CornerRadius = new CornerRadius(14);
-        keyboardPanel.BorderThickness = new Thickness(1);
-        keyboardPanel.SetResourceReference(Border.BorderBrushProperty, "Border");
+        upPopup = Overlay(SiteButton(KioskUi.VisitorIcon("BrowserUp", 60, 60), () => Scroll(-1), "Прокрутить вверх"));
+        var bottomControls = new StackPanel();
+        var down = SiteButton(KioskUi.VisitorIcon("BrowserDown", 60, 60), () => Scroll(1), "Прокрутить вниз");
+        down.Margin = new Thickness(0, 0, 0, 9);
+        bottomControls.Children.Add(down);
+        keyboardIcon = KioskUi.VisitorIcon("BrowserKeyboard", 60, 60);
+        keyboardInactiveImage = keyboardIcon.Source;
+        keyboardActiveImage = (ImageSource)Application.Current.FindResource("BrowserKeyboardActive");
+        bottomControls.Children.Add(SiteButton(keyboardIcon, ToggleKeyboard, "Показать или скрыть клавиатуру"));
+        bottomControlsPopup = Overlay(bottomControls);
+        keyboardPanel = new Viewbox { Child = new TouchKeyboard(SendKey, HideKeyboard) };
         keyboardPopup = Overlay(keyboardPanel);
 
         viewport.SizeChanged += ViewportChanged;
@@ -116,7 +131,7 @@ internal sealed class BrowserView : Grid, IDisposable
     public async Task OpenAsync(KioskLink link)
     {
         caption.Text = link.Title;
-        var uri = SitePolicy.WebUri(link.Url);
+        var uri = SitePolicy.ConfiguredWebUri(link.Url);
         if (uri == null || !policy.Allows(uri.AbsoluteUri))
         {
             SetStatus("Переход на этот сайт запрещён настройками киоска.");
@@ -228,6 +243,7 @@ internal sealed class BrowserView : Grid, IDisposable
         address.Text = uri;
         address.ToolTip = uri;
         address.Visibility = titleMode == "Название и адрес" && hasAddress ? Visibility.Visible : Visibility.Collapsed;
+        caption.FontSize = address.Visibility == Visibility.Visible ? 16 : 23;
         back.IsEnabled = core.CanGoBack;
         forward.IsEnabled = core.CanGoForward;
     }
@@ -238,13 +254,21 @@ internal sealed class BrowserView : Grid, IDisposable
         status.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private Button BrowserButton(object text, Action click, string name, bool round = false)
+    private static Button BrowserButton(Image icon, Action click, string name)
     {
-        var button = KioskUi.Button(text, click, name, round);
+        var button = KioskUi.VisitorButton(icon, click, name);
         button.Focusable = false;
         button.IsTabStop = false;
-        if (!round)
-            button.MinWidth = 48;
+        button.Width = 57;
+        button.Height = 57;
+        return button;
+    }
+
+    private static Button SiteButton(Image icon, Action click, string name)
+    {
+        var button = BrowserButton(icon, click, name);
+        button.Width = button.Height = 60;
+        button.Background = Brushes.Transparent;
         return button;
     }
 
@@ -272,14 +296,19 @@ internal sealed class BrowserView : Grid, IDisposable
         {
             double width = viewport.ActualWidth;
             double height = viewport.ActualHeight;
-            keyboardPanel.Width = Math.Max(0, Math.Min(950, width - 20));
-            keyboardPanel.Height = Math.Min(230, height * 0.55);
-            controlsPopup.HorizontalOffset = Math.Max(0, width - 67);
-            controlsPopup.VerticalOffset = Math.Max(0, (height - (keyboardVisible ? keyboardPanel.Height : 0) - 180) / 2);
+            double controlsX = Math.Max(0, width - 67);
+            upPopup.HorizontalOffset = bottomControlsPopup.HorizontalOffset = controlsX;
+            upPopup.VerticalOffset = Math.Min(35, Math.Max(0, height - 189));
+            bottomControlsPopup.VerticalOffset = Math.Max(0, height - 164);
+            double sideInset = Math.Min(82, width / 5);
+            const double keyboardAspect = TouchKeyboard.DesignWidth / TouchKeyboard.DesignHeight;
+            keyboardPanel.Width = Math.Min(TouchKeyboard.DesignWidth, Math.Min(width - 2 * sideInset, height * 0.70 * keyboardAspect));
+            keyboardPanel.Height = keyboardPanel.Width / keyboardAspect;
             keyboardPopup.HorizontalOffset = (width - keyboardPanel.Width) / 2;
-            keyboardPopup.VerticalOffset = Math.Max(0, height - keyboardPanel.Height - 8);
+            keyboardPopup.VerticalOffset = Math.Max(0, height - keyboardPanel.Height - 4);
         }
-        controlsPopup.IsOpen = visible;
+        upPopup.IsOpen = bottomControlsPopup.IsOpen = visible;
+        keyboardIcon.Source = keyboardVisible ? keyboardActiveImage : keyboardInactiveImage;
         keyboardPopup.IsOpen = visible && keyboardVisible;
     }
 
@@ -346,12 +375,13 @@ internal sealed class BrowserView : Grid, IDisposable
             if (text)
             {
                 // All text comes from the built-in keyboard layout.
-                await core.CallDevToolsProtocolMethodAsync("Input.insertText", "{\"text\":\"" + key + "\"}");
+                var escaped = key.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                await core.CallDevToolsProtocolMethodAsync("Input.insertText", "{\"text\":\"" + escaped + "\"}");
                 return;
             }
             int virtualKey = key switch
             {
-                "Backspace" => 8, "Tab" => 9, "Enter" => 13, "ArrowLeft" => 37, "ArrowRight" => 39,
+                "Backspace" => 8, "Enter" => 13, "Delete" => 46,
                 _ => throw new ArgumentOutOfRangeException(nameof(key))
             };
             string properties = $",\"key\":\"{key}\",\"code\":\"{key}\",\"windowsVirtualKeyCode\":{virtualKey}";
@@ -377,7 +407,7 @@ internal sealed class BrowserView : Grid, IDisposable
             return;
         disposed = true;
         scrollTimer.Stop();
-        controlsPopup.IsOpen = false;
+        upPopup.IsOpen = bottomControlsPopup.IsOpen = false;
         keyboardPopup.IsOpen = false;
         owner.Activated -= OwnerActivationChanged;
         owner.Deactivated -= OwnerActivationChanged;

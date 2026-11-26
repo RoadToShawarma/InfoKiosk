@@ -1,0 +1,287 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DrawingImage x:Key="BrowserBack">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="16.2171,0,6,22.469" RadiusX="3" RadiusY="3">
+                            <RectangleGeometry.Transform>
+                                <RotateTransform Angle="45" CenterX="16.2171" CenterY="0" />
+                            </RectangleGeometry.Transform>
+                        </RectangleGeometry>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="20.1306,27.8879,6,22.469" RadiusX="3" RadiusY="3">
+                            <RectangleGeometry.Transform>
+                                <RotateTransform Angle="135" CenterX="20.1306" CenterY="27.8879" />
+                            </RectangleGeometry.Transform>
+                        </RectangleGeometry>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="BrowserForward">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,6,22.469" RadiusX="3" RadiusY="3" Transform="-0.707107,0.707107,0.707107,0.707107,4.24264,0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,6,22.469" RadiusX="3" RadiusY="3" Transform="0.707107,0.707107,0.707107,-0.707107,0.329065,27.8879" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="BrowserReload">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <PathGeometry Figures="M23.0917 23.9057C24.1938 25.1186 24.1144 27.0256 22.7085 27.8678C20.5167 29.1808 18.0107 29.9209 15.4241 29.994C11.8415 30.0953 8.34105 28.9105 5.55648 26.6542C2.77192 24.3978 0.887284 21.219 0.243789 17.6932C-0.399706 14.1674 0.240473 10.5278 2.04842 7.43324C3.85638 4.33867 6.71259 1.99372 10.1 0.822927C13.4873 -0.34786 17.182 -0.267095 20.5149 1.0506C23.8479 2.3683 26.5989 4.83582 28.2699 8.00644C29.4764 10.2957 30.0623 12.8422 29.9948 15.3963C29.9516 17.0344 28.3293 18.0401 26.7316 17.6757C25.1338 17.3113 24.1861 15.6973 24.0175 14.0672C23.8993 12.9245 23.564 11.8056 23.02 10.7733C22.0101 8.85706 20.3474 7.36576 18.3331 6.56938C16.3187 5.77301 14.0858 5.72419 12.0386 6.43178C9.99134 7.13937 8.26513 8.5566 7.17245 10.4269C6.07978 12.2971 5.69287 14.4968 6.08178 16.6277C6.47069 18.7586 7.60971 20.6798 9.29262 22.0434C10.9755 23.4071 13.0911 24.1232 15.2563 24.0619C16.4227 24.029 17.562 23.7716 18.6156 23.3134C20.1184 22.6598 21.9897 22.6929 23.0917 23.9057Z" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="BrowserClose">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <PathGeometry Figures="M2.12132 26.163C0.949746 27.3345 0.949747 29.234 2.12132 30.4056C3.29289 31.5772 5.19239 31.5772 6.36396 30.4056L30.4056 6.36398C31.5772 5.19241 31.5772 3.29292 30.4056 2.12134C29.234 0.949771 27.3345 0.949772 26.1629 2.12134L2.12132 26.163Z" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="33.0002,28.2843,6,40" RadiusX="3" RadiusY="3">
+                            <RectangleGeometry.Transform>
+                                <RotateTransform Angle="135" CenterX="33.0002" CenterY="28.2843" />
+                            </RectangleGeometry.Transform>
+                        </RectangleGeometry>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="BrowserUp">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="30,30" RadiusX="30" RadiusY="30" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="white">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,6,22.469" RadiusX="3" RadiusY="3" Transform="0.707107,0.707107,0.707107,-0.707107,14,34.7573" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="white">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,6,22.469" RadiusX="3" RadiusY="3" Transform="0.707107,-0.707107,-0.707107,-0.707107,41.8881,38.6709" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="BrowserDown">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="30,30" RadiusX="30" RadiusY="30" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="white">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,6,22.469" RadiusX="3" RadiusY="3" Transform="-0.707107,-0.707107,-0.707107,0.707107,46,26.2427" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="white">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,6,22.469" RadiusX="3" RadiusY="3" Transform="-0.707107,0.707107,0.707107,0.707107,18.1121,22.3291" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="BrowserKeyboard">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="30,30" RadiusX="30" RadiusY="30" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="white">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="10,19,40,22" RadiusX="5" RadiusY="5" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="18,34,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="24,34,12,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="38,34,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="13,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="19,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="25,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="31,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="37,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="43,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="16,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="22,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="28,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="34,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="40,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+    <DrawingImage x:Key="BrowserKeyboardActive">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#E4E4E4">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="30,30" RadiusX="30" RadiusY="30" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="white">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="10,19,40,22" RadiusX="5" RadiusY="5" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="18,34,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="24,34,12,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="38,34,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="13,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="19,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="25,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="31,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="37,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="43,22,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="16,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="22,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="28,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="34,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="40,28,4,4" RadiusX="0" RadiusY="0" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>

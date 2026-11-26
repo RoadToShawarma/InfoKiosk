@@ -114,7 +114,7 @@ internal sealed class SettingsWindow : Window
         extras.Children.Add(LinkEditor(draft.Social, true));
         extras.Children.Add(Check("Показывать кнопку карты", draft, nameof(draft.ShowMap)));
         extras.Children.Add(Field("Сервис карт", Choice(draft, nameof(draft.MapService), KioskSettings.MapServices)));
-        extras.Children.Add(Field("Ссылка на организацию", Input(draft, nameof(draft.MapUrl))));
+        extras.Children.Add(Field("Ссылка на организацию (без протокола добавится https://)", Input(draft, nameof(draft.MapUrl))));
         AddTab("Соцсети и карта", extras);
         tabs.SelectedIndex = activeTab;
     }
@@ -137,7 +137,7 @@ internal sealed class SettingsWindow : Window
             if (list.SelectedItem is not KioskLink link)
                 return;
             fields.Children.Add(Field("Название", Input(link, nameof(link.Title))));
-            fields.Children.Add(Field("Ссылка", Input(link, nameof(link.Url))));
+            fields.Children.Add(Field("Ссылка (например, example.org)", Input(link, nameof(link.Url))));
             fields.Children.Add(ImageEditor("Иконка", () => link.Icon, data => link.Icon = data));
         };
         editor.Children.Add(Field(social ? "Социальные сети" : "Кнопки страницы", list));

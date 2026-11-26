@@ -2,23 +2,28 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace InfoKiosk;
 
-internal sealed class TouchKeyboard : Grid
+internal sealed class TouchKeyboard : Canvas
 {
-    private static readonly string[] Russian = { "йцукенгшщзхъ", "фывапролджэ", "ячсмитьбюё" };
-    private static readonly string[] English = { "qwertyuiop", "asdfghjkl", "zxcvbnm" };
+    public const double DesignWidth = 720;
+    public const double DesignHeight = 314;
+
     private readonly Action<string, bool> send;
     private readonly Action close;
     private bool russian = true;
-    private bool shifted;
+    private bool caps;
+    private bool shift;
 
     public TouchKeyboard(Action<string, bool> send, Action close)
     {
         this.send = send;
         this.close = close;
-        Margin = new Thickness(5);
+        Width = DesignWidth;
+        Height = DesignHeight;
         Focusable = false;
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.None);
         Fill();
@@ -27,82 +32,100 @@ internal sealed class TouchKeyboard : Grid
     private void Fill()
     {
         Children.Clear();
-        RowDefinitions.Clear();
-        for (int row = 0; row < 5; row++)
-            RowDefinitions.Add(new RowDefinition());
-
-        var digits = NewRow(0);
-        foreach (char digit in "1234567890")
-            AddText(digits, digit.ToString());
-        AddText(digits, "-");
-        AddText(digits, "@");
-        Add(digits, "⌫", () => send("Backspace", false), 1.4, "Удалить символ слева");
-
-        var letters = russian ? Russian : English;
-        for (int index = 0; index < letters.Length; index++)
+        var panel = new Border
         {
-            var row = NewRow(index + 1);
-            if (index == 2)
-                Add(row, "⇧", () => { shifted = !shifted; Fill(); }, 1.35, "Заглавная буква", shifted);
-            foreach (char character in letters[index])
-            {
-                var letter = shifted ? char.ToUpperInvariant(character) : character;
-                AddText(row, letter.ToString(), true);
-            }
-            if (index == 0)
-                AddText(row, "_");
-            if (index == 1)
-                Add(row, "Ввод", () => send("Enter", false), 1.65);
-            if (index == 2)
-            {
-                AddText(row, ",");
-                AddText(row, ".");
-            }
-        }
+            Width = DesignWidth, Height = DesignHeight - 40, Background = KioskUi.BrowserSurface,
+            CornerRadius = new CornerRadius(15, 0, 0, 0)
+        };
+        SetTop(panel, 40);
+        Children.Add(panel);
 
-        var footer = NewRow(4);
-        Add(footer, russian ? "РУ / EN" : "EN / РУ", () => { russian = !russian; Fill(); }, 1.6, "Сменить язык");
-        Add(footer, "Tab", () => send("Tab", false), 1.25);
-        AddText(footer, "/");
-        AddText(footer, ":");
-        Add(footer, "Пробел", () => send(" ", true), 4);
-        AddText(footer, "?");
-        Add(footer, "←", () => send("ArrowLeft", false), label: "Курсор влево");
-        Add(footer, "→", () => send("ArrowRight", false), label: "Курсор вправо");
-        Add(footer, "Скрыть", close, 1.7);
+        var hide = Key(KioskUi.VisitorIcon("BrowserClose", 26, 26), close, 660, 0, 60, 40, "Скрыть клавиатуру");
+        hide.Background = KioskUi.BrowserSurface;
+
+        bool upper = caps ^ shift;
+        AddCharacters(russian ? (upper ? "Ё!\"№;%:?*()_+" : "ё1234567890-=") :
+            (upper ? "~!@#$%^&*()_+" : "`1234567890-="), 10, 50);
+        Key("←", () => send("Backspace", false), 660, 50, label: "Удалить символ слева");
+
+        AddCharacters(russian ? (upper ? "ЙЦУКЕНГШЩЗХЪ/" : "йцукенгшщзхъ\\") :
+            (upper ? "QWERTYUIOP{}|" : "qwertyuiop[]\\"), 10, 100);
+        Key("Del", () => send("Delete", false), 660, 100, label: "Удалить символ справа");
+
+        var capsKey = Key(caps ? "CAPS" : "Caps", () => { caps = !caps; Fill(); }, 10, 150, 80, label: "Фиксация заглавных букв");
+        var shiftKey = Key("Shift", () => { shift = !shift; Fill(); }, 10, 200, 98, label: "Сменить регистр для следующего символа");
+        if (caps)
+            Activate(capsKey);
+        if (shift)
+            Activate(shiftKey);
+
+        AddCharacters(russian ? (upper ? "ФЫВАПРОЛДЖЭ" : "фывапролджэ") :
+            (upper ? "ASDFGHJKL:\"" : "asdfghjkl;'"), 92, 150);
+        AddCharacters(russian ? (upper ? "ЯЧСМИТЬБЮ," : "ячсмитьбю.") :
+            (upper ? "ZXCVBNM<>?" : "zxcvbnm,./"), 110, 200);
+
+        var enterFace = new Grid { Width = 98, Height = 98 };
+        enterFace.Children.Add(new Path
+        {
+            Data = Geometry.Parse("M 32,10 Q 32,0 42,0 H 88 Q 98,0 98,10 V 88 Q 98,98 88,98 H 10 Q 0,98 0,88 V 60 Q 0,50 10,50 H 32 Z"),
+            Fill = Brushes.White
+        });
+        enterFace.Children.Add(new TextBlock
+        {
+            Text = "↵", FontSize = 30, Margin = new Thickness(17, 20, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        });
+        var enterKey = Key(enterFace, () => send("Enter", false), 610, 150, 98, 98, "Ввод");
+        enterKey.Background = null;
+
+        Key(Symbol("M 15,0 A 15,15 0 1 0 15,30 A 15,15 0 1 0 15,0 M 15,0 C 6,0 6,30 15,30 S 24,0 15,0 M 1,15 H 29 M 3,8 H 27 M 3,22 H 27"),
+            () => { russian = !russian; shift = false; Fill(); }, 10, 250, label: "Сменить язык");
+        Key(Symbol("M 0,0 V 5 H 46 V 0", new Thickness(0, 23, 0, 0)), () => Write(" "), 60, 250, 648, label: "Пробел");
     }
 
-    private Grid NewRow(int index)
+    private void AddCharacters(string characters, double x, double y)
     {
-        var row = new Grid();
-        SetRow(row, index);
-        Children.Add(row);
-        return row;
+        foreach (char character in characters)
+        {
+            string value = character.ToString();
+            Key(value, () => Write(value), x, y);
+            x += 50;
+        }
     }
 
-    private void AddText(Grid row, string value, bool letter = false) => Add(row, value, () =>
+    private void Write(string value)
     {
         send(value, true);
-        if (shifted && letter)
+        if (shift)
         {
-            shifted = false;
+            shift = false;
             Fill();
         }
-    });
+    }
 
-    private static void Add(Grid row, string text, Action action, double width = 1, string? label = null, bool accent = false)
+    private Button Key(object content, Action action, double x, double y, double width = 48, double height = 48,
+        string? label = null)
     {
-        int index = row.ColumnDefinitions.Count;
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
-        var key = KioskUi.Button(text, action, label);
+        var key = KioskUi.VisitorButton(content, action, label, "KeyboardKey");
         key.Focusable = false;
         key.IsTabStop = false;
-        key.MinHeight = 0;
-        key.Padding = new Thickness(0);
-        key.Margin = new Thickness(2);
-        if (accent)
-            KioskUi.Accent(key);
-        SetColumn(key, index);
-        row.Children.Add(key);
+        key.Width = width;
+        key.Height = height;
+        key.FontSize = 23;
+        SetLeft(key, x);
+        SetTop(key, y);
+        Children.Add(key);
+        return key;
+    }
+
+    private static Path Symbol(string geometry, Thickness margin = default) => new()
+    {
+        Data = Geometry.Parse(geometry), Stroke = KioskUi.VisitorInk, StrokeThickness = 1.7, Margin = margin
+    };
+
+    private static void Activate(Button key)
+    {
+        key.Background = KioskUi.BrowserGray;
+        key.Foreground = Brushes.White;
     }
 }

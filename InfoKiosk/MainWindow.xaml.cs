@@ -3,13 +3,13 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 
 namespace InfoKiosk;
 
 public partial class MainWindow : Window
 {
     private KioskSettings settings = new();
+    private MenuView? menu;
     private BrowserView? browser;
 
     public MainWindow()
@@ -46,47 +46,22 @@ public partial class MainWindow : Window
         browser?.Dispose();
         browser = null;
         Screen.Children.Clear();
-        bool hasElements = settings.Pages.Any(page => page.Links.Count > 0) ||
-                           settings.ShowMap || (settings.ShowSocial && settings.Social.Count > 0);
-        if (hasElements)
+        if (menu == null)
         {
-            var menu = new MenuView(settings, OpenLink, ShowAbout);
+            bool hasElements = settings.Pages.Any(page => page.Links.Count > 0) ||
+                               settings.ShowMap || (settings.ShowSocial && settings.Social.Count > 0);
+            menu = new MenuView(settings, OpenLink, ShowAbout,
+                addElements: hasElements ? null : () => OpenSettings(editMenu: true));
             menu.PreviewMouseRightButtonUp += (_, e) =>
             {
                 e.Handled = true;
                 OpenSettings();
             };
-            Screen.Children.Add(menu);
         }
-        else
-        {
-            ShowEmptyMenu();
-        }
+        Screen.Children.Add(menu);
 
         if (IsLoaded)
             Focus();
-    }
-
-    private void ShowEmptyMenu()
-    {
-        var content = new StackPanel();
-        var plus = KioskUi.Text("+", 56, "Accent");
-        plus.HorizontalAlignment = HorizontalAlignment.Center;
-        content.Children.Add(plus);
-        content.Children.Add(KioskUi.Text("Добавить элементы", 22));
-
-        var add = KioskUi.Button(content, () => OpenSettings(editMenu: true), "Добавить элементы");
-        add.HorizontalAlignment = HorizontalAlignment.Center;
-        add.VerticalAlignment = VerticalAlignment.Center;
-        add.Background = Brushes.Transparent;
-        add.BorderBrush = Brushes.Transparent;
-        Screen.Children.Add(add);
-
-        var info = KioskUi.Button("О программе", ShowAbout);
-        info.HorizontalAlignment = HorizontalAlignment.Right;
-        info.VerticalAlignment = VerticalAlignment.Top;
-        info.Margin = new Thickness(24, 12, 24, 12);
-        Screen.Children.Add(info);
     }
 
     private async void OpenLink(KioskLink link)
@@ -104,6 +79,7 @@ public partial class MainWindow : Window
             return;
         settings = dialog.Result;
         KioskUi.ApplyTheme(settings.Theme);
+        menu = null;
         ShowMenu();
     }
 

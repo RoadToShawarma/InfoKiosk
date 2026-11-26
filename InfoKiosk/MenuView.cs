@@ -2,214 +2,277 @@ using System;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace InfoKiosk;
 
 internal sealed class MenuView : Grid
 {
+    private const double LinkHeight = 80;
+    private const double Gap = 20;
+    private const double NavigationHeight = 60;
+    private static readonly Lazy<ImageSource> DefaultBackground = new(() => KioskUi.VisitorImage("Assets/MenuBackground.jpg"));
+
     private readonly KioskSettings settings;
     private readonly Action<KioskLink>? open;
-    private readonly Action? about;
+    private readonly Action? addElements;
     private readonly int? previewPage;
+    private readonly Border background = new() { IsHitTestVisible = false };
+    private readonly Grid body = new() { Margin = new Thickness(24, 100, 24, 100) };
+    private readonly StackPanel links = new()
+    {
+        MaxWidth = 600,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center
+    };
     private int pageIndex;
     private int batchIndex;
     private int pageSize = 1;
     private int socialBatch;
-    private readonly Grid body = new() { Margin = new Thickness(0, 12, 0, 12) };
-    private readonly TextBlock position = KioskUi.Text("", 15, "Muted");
-    private readonly Button previous;
-    private readonly Button next;
 
-    public MenuView(KioskSettings settings, Action<KioskLink>? open, Action? about, int? previewPage = null)
+    public MenuView(KioskSettings settings, Action<KioskLink>? open, Action? about, int? previewPage = null,
+        Action? addElements = null)
     {
         this.settings = settings;
         this.open = open;
-        this.about = about;
         this.previewPage = previewPage;
+        this.addElements = addElements;
         pageIndex = previewPage ?? 0;
 
-        previous = KioskUi.Button("‹", () => Move(-1), "Предыдущая страница", true);
-        next = KioskUi.Button("›", () => Move(1), "Следующая страница", true);
-        body.SizeChanged += (_, _) => FillTiles();
+        SetResourceReference(BackgroundProperty, "Canvas");
+        ClipToBounds = true;
+        Children.Add(background);
+        body.Children.Add(links);
+        body.SizeChanged += (_, _) => FillLinks();
+        Children.Add(body);
+
+        var info = RoundButton(new Image { Source = KioskUi.VisitorImage("AboutGlyph.png"), Width = 9, Height = 41 },
+            () => about?.Invoke(), "О программе");
+        info.HorizontalAlignment = HorizontalAlignment.Right;
+        info.VerticalAlignment = VerticalAlignment.Top;
+        info.Margin = new Thickness(0, 40, 40, 0);
+        Children.Add(info);
+
+        if (settings.ShowMap || settings.ShowSocial && settings.Social.Count > 0)
+            Children.Add(DrawExtras());
+
         DrawPage();
     }
 
-    private int BatchCount => Math.Max(1, (settings.Pages[pageIndex].Links.Count + pageSize - 1) / pageSize);
+    private MenuPage Page => settings.Pages[pageIndex];
+    private int BatchCount => Math.Max(1, (Page.Links.Count + pageSize - 1) / pageSize);
 
     private void DrawPage()
     {
-        if (previous.Parent is StackPanel oldPagination)
-            oldPagination.Children.Clear();
-        Children.Clear();
-        RowDefinitions.Clear();
-        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        RowDefinitions.Add(new RowDefinition());
-        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var page = settings.Pages[pageIndex];
-        var background = page.ShowBackground ? KioskUi.DecodeImage(page.BackgroundImage) : null;
-        SetResourceReference(BackgroundProperty, "Canvas");
-        if (background != null)
-        {
-            var image = new Image { Source = background, Stretch = Stretch.UniformToFill, Opacity = 0.72, IsHitTestVisible = false };
-            var bounds = new Border { Child = image, ClipToBounds = true };
-            SetRowSpan(bounds, 3);
-            Children.Add(bounds);
-        }
-
-        var heading = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
-        heading.Children.Add(KioskUi.Text("Инфокиоск библиотеки", 15, "Muted"));
-        var title = KioskUi.Text(page.Title, 34);
-        title.FontWeight = FontWeights.SemiBold;
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
-        heading.Children.Add(title);
-        var header = new DockPanel { LastChildFill = true };
-        var info = KioskUi.Button("О программе", () => about?.Invoke());
-        DockPanel.SetDock(info, Dock.Right);
-        header.Children.Add(info);
-        header.Children.Add(heading);
-        Children.Add(KioskUi.Panel(header, new Thickness(24, 10, 24, 10)));
-
-        body.Margin = new Thickness(22, 12, 22, 12);
-        SetRow(body, 1);
-        Children.Add(body);
-
-        var pagination = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        position.Margin = new Thickness(12, 0, 12, 0);
-        pagination.Children.Add(previous);
-        pagination.Children.Add(position);
-        pagination.Children.Add(next);
-        var footerContent = new StackPanel();
-        footerContent.Children.Add(pagination);
-        if (settings.ShowMap || settings.ShowSocial && settings.Social.Count > 0)
-            footerContent.Children.Add(DrawExtras());
-        var footerPanel = KioskUi.Panel(footerContent, new Thickness(22, 4, 22, 4));
-        SetRow(footerPanel, 2);
-        Children.Add(footerPanel);
-
-        FillTiles();
+        background.Background = Page.ShowBackground
+            ? new ImageBrush(KioskUi.DecodeImage(Page.BackgroundImage) ?? DefaultBackground.Value)
+                { Stretch = Stretch.UniformToFill }
+            : null;
+        FillLinks();
     }
 
-    private DockPanel DrawExtras()
-    {
-        var footer = new DockPanel();
-        if (settings.ShowMap)
-        {
-            var map = KioskUi.Button("⌖", () => open?.Invoke(new KioskLink { Title = settings.MapService, Url = settings.MapUrl }),
-                "Организация на карте · " + settings.MapService, true);
-            DockPanel.SetDock(map, Dock.Right);
-            footer.Children.Add(map);
-        }
-        if (!settings.ShowSocial || settings.Social.Count == 0)
-        {
-            footer.LastChildFill = false;
-            return footer;
-        }
-
-        var space = new Grid { MinHeight = 60 };
-        var socials = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        space.Children.Add(socials);
-        footer.Children.Add(space);
-
-        void Fill()
-        {
-            int slots = Math.Max(1, (int)(space.ActualWidth / 60));
-            bool hasPages = settings.Social.Count > slots;
-            int visible = hasPages ? Math.Max(1, slots - 2) : slots;
-            int batches = (settings.Social.Count + visible - 1) / visible;
-            socialBatch = Math.Min(socialBatch, batches - 1);
-            socials.Children.Clear();
-
-            if (hasPages)
-            {
-                var back = KioskUi.Button("‹", () => { socialBatch--; Fill(); }, "Предыдущие соцсети", true);
-                back.IsEnabled = socialBatch > 0;
-                socials.Children.Add(back);
-            }
-
-            int end = Math.Min(settings.Social.Count, (socialBatch + 1) * visible);
-            for (int i = socialBatch * visible; i < end; i++)
-            {
-                var link = settings.Social[i];
-                var image = KioskUi.DecodeImage(link.Icon);
-                object face = image == null
-                    ? (string.IsNullOrWhiteSpace(link.Title) ? "↗" : StringInfo.GetNextTextElement(link.Title.Trim()).ToUpperInvariant())
-                    : new Image { Source = image, Width = 29, Height = 29 };
-                socials.Children.Add(KioskUi.Button(face, () => open?.Invoke(link), link.Title, true));
-            }
-
-            if (hasPages)
-            {
-                var forward = KioskUi.Button("›", () => { socialBatch++; Fill(); }, "Следующие соцсети", true);
-                forward.IsEnabled = socialBatch + 1 < batches;
-                socials.Children.Add(forward);
-            }
-        }
-
-        space.SizeChanged += (_, _) => Fill();
-        return footer;
-    }
-
-    private void FillTiles()
+    private void FillLinks()
     {
         if (body.ActualWidth <= 0 || body.ActualHeight <= 0)
             return;
-        var page = settings.Pages[pageIndex];
-        int columns = Math.Max(1, Math.Min(3, (int)(body.ActualWidth / 228)));
-        int rows = Math.Max(1, Math.Min(3, (int)(body.ActualHeight / 110)));
-        pageSize = rows * columns;
-        batchIndex = Math.Min(batchIndex, BatchCount - 1);
-        body.Children.Clear();
 
-        var tiles = new UniformGrid { Columns = columns, Rows = rows };
-        body.Children.Add(tiles);
-        int end = Math.Min(page.Links.Count, (batchIndex + 1) * pageSize);
+        bool hasOtherPages = previewPage == null && settings.Pages.Count > 1;
+        double height = body.ActualHeight;
+        int capacity = Capacity(height);
+        bool needsNavigation = hasOtherPages || Page.Links.Count > capacity;
+        pageSize = needsNavigation ? Capacity(height - NavigationHeight - Gap) : capacity;
+        batchIndex = Math.Min(batchIndex, BatchCount - 1);
+        double linkHeight = Math.Min(LinkHeight, Math.Max(30, height - (needsNavigation ? NavigationHeight + Gap : 0)));
+        links.Width = Math.Min(links.MaxWidth, body.ActualWidth);
+        links.Children.Clear();
+
+        int end = Math.Min(Page.Links.Count, (batchIndex + 1) * pageSize);
         for (int i = batchIndex * pageSize; i < end; i++)
         {
-            var link = page.Links[i];
-            var label = KioskUi.Text(link.Title, page.FontSize);
-            label.FontWeight = page.FontStyle.Contains("Полужирный") ? FontWeights.SemiBold : FontWeights.Normal;
-            label.FontStyle = page.FontStyle.IndexOf("курсив", StringComparison.OrdinalIgnoreCase) >= 0 ? FontStyles.Italic : FontStyles.Normal;
-            label.TextWrapping = TextWrapping.Wrap;
-            label.TextTrimming = TextTrimming.CharacterEllipsis;
-            label.MaxHeight = page.FontSize * 2.45;
-
-            var tile = new DockPanel { LastChildFill = true };
-            var image = KioskUi.DecodeImage(link.Icon);
-            FrameworkElement icon = image == null ? KioskUi.Text("↗", 24, "Accent") :
-                new Image { Source = image, Width = 36, Height = 36 };
-            icon.VerticalAlignment = VerticalAlignment.Center;
-            icon.Margin = new Thickness(0, 0, 12, 0);
-            tile.Children.Add(icon);
-            tile.Children.Add(label);
-            var button = KioskUi.Button(tile, () => open?.Invoke(link), link.Title);
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.Margin = new Thickness(6);
-            tiles.Children.Add(button);
+            var button = LinkButton(Page.Links[i], linkHeight);
+            if (i > batchIndex * pageSize)
+                button.Margin = new Thickness(0, Gap, 0, 0);
+            links.Children.Add(button);
         }
 
-        if (page.Links.Count == 0)
+        if (Page.Links.Count == 0)
         {
-            var empty = KioskUi.Text("На этой странице пока нет ссылок", 20, "Muted");
-            empty.HorizontalAlignment = HorizontalAlignment.Center;
-            body.Children.Add(empty);
+            var empty = KioskUi.VisitorButton(addElements != null ? "+  Добавить элементы" : "На этой странице пока нет ссылок",
+                () => addElements?.Invoke(), addElements != null ? "Добавить элементы" : null);
+            empty.Height = linkHeight;
+            empty.FontSize = 22;
+            empty.IsHitTestVisible = empty.Focusable = addElements != null;
+            KioskUi.MenuShadow(empty);
+            links.Children.Add(empty);
         }
 
-        bool canChangePage = previewPage == null && settings.Pages.Count > 1;
-        previous.IsEnabled = batchIndex > 0 || canChangePage && pageIndex > 0;
-        next.IsEnabled = batchIndex + 1 < BatchCount || canChangePage && pageIndex + 1 < settings.Pages.Count;
-        position.Text = previewPage == null ? $"{pageIndex + 1} / {settings.Pages.Count}" : page.Title;
-        if (BatchCount > 1)
-            position.Text += $"   ·   {batchIndex + 1} / {BatchCount}";
-        var visibility = canChangePage || BatchCount > 1 ? Visibility.Visible : Visibility.Hidden;
-        previous.Visibility = visibility;
-        next.Visibility = visibility;
-        position.Visibility = visibility;
+        bool hasPrevious = batchIndex > 0 || hasOtherPages && pageIndex > 0;
+        bool hasNext = batchIndex + 1 < BatchCount || hasOtherPages && pageIndex + 1 < settings.Pages.Count;
+        if (hasPrevious || hasNext)
+        {
+            var navigation = new Grid { Margin = new Thickness(0, Gap, 0, 0), Height = NavigationHeight };
+            if (hasPrevious)
+                navigation.Children.Add(NavigationButton(-1));
+            if (hasNext)
+                navigation.Children.Add(NavigationButton(1));
+            links.Children.Add(navigation);
+        }
+    }
+
+    private static int Capacity(double height) => Math.Max(1, Math.Min(7, (int)((height + Gap) / (LinkHeight + Gap))));
+
+    private Button LinkButton(KioskLink link, double height)
+    {
+        double iconSize = Math.Max(20, height - 10);
+        var content = new Grid();
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(iconSize) });
+        content.ColumnDefinitions.Add(new ColumnDefinition());
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(iconSize) });
+
+        var icon = new Grid { Width = iconSize, Height = iconSize, VerticalAlignment = VerticalAlignment.Center };
+        icon.Children.Add(new Ellipse { Fill = KioskUi.VisitorBlue });
+        var picture = KioskUi.DecodeImage(link.Icon);
+        if (picture != null)
+        {
+            icon.Children.Add(new Ellipse { Fill = new ImageBrush(picture) { Stretch = Stretch.Uniform } });
+        }
+        else
+        {
+            icon.Children.Add(new TextBlock
+            {
+                Text = "↗", FontSize = iconSize / 2.1, Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+        content.Children.Add(icon);
+
+        var label = new TextBlock
+        {
+            Text = link.Title, FontSize = Math.Min(Page.FontSize, height / 1.55), Foreground = KioskUi.VisitorInk,
+            FontWeight = Page.FontStyle.Contains("Полужирный") ? FontWeights.SemiBold : FontWeights.Normal,
+            FontStyle = Page.FontStyle.IndexOf("курсив", StringComparison.OrdinalIgnoreCase) >= 0 ? FontStyles.Italic : FontStyles.Normal,
+            TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+            MaxHeight = height - 10, Margin = new Thickness(5, 0, 5, 0)
+        };
+        SetColumn(label, 1);
+        content.Children.Add(label);
+
+        var button = KioskUi.VisitorButton(content, () => open?.Invoke(link), link.Title);
+        button.Height = height;
+        button.Padding = new Thickness(5);
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        KioskUi.MenuShadow(button);
+        return button;
+    }
+
+    private Button NavigationButton(int direction)
+    {
+        bool back = direction < 0;
+        string title = back ? "Назад" : "Далее";
+        var face = new DockPanel { LastChildFill = true };
+        var arrow = new Border
+        {
+            Background = Brushes.White, CornerRadius = new CornerRadius(25), Width = 50, Height = 50,
+            Child = new Path
+            {
+                Data = Geometry.Parse(back ? "M 14,0 L 0,11 L 14,22" : "M 0,0 L 14,11 L 0,22"),
+                Stroke = KioskUi.VisitorBlue, StrokeThickness = 5,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        DockPanel.SetDock(arrow, back ? Dock.Left : Dock.Right);
+        face.Children.Add(arrow);
+        face.Children.Add(new TextBlock
+        {
+            Text = title, Foreground = Brushes.White, FontSize = 22, FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        });
+
+        var button = KioskUi.VisitorButton(face, () => Move(direction), title);
+        button.Width = Math.Min(200, Math.Max(0, (links.Width - 8) / 2));
+        button.Background = KioskUi.VisitorBlue;
+        button.HorizontalAlignment = back ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        button.Padding = new Thickness(5);
+        KioskUi.MenuShadow(button);
+        return button;
+    }
+
+    private Grid DrawExtras()
+    {
+        var space = new Grid { Height = 60, Margin = new Thickness(40, 0, 40, 44), VerticalAlignment = VerticalAlignment.Bottom };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        space.Children.Add(buttons);
+        if (settings.ShowMap)
+        {
+            var map = new KioskLink { Title = settings.MapService, Url = settings.MapUrl };
+            var mapButton = RoundButton(new TextBlock { Text = "⌖", FontSize = 34, Foreground = KioskUi.VisitorInk },
+                () => open?.Invoke(map), "Организация на карте · " + map.Title);
+            mapButton.Margin = new Thickness(0, 0, 20, 0);
+            buttons.Children.Add(mapButton);
+        }
+
+        var socials = new StackPanel { Orientation = Orientation.Horizontal };
+        if (settings.ShowSocial && settings.Social.Count > 0)
+        {
+            buttons.Children.Add(socials);
+            space.SizeChanged += (_, _) => FillSocials(space.ActualWidth, socials);
+        }
+        return space;
+    }
+
+    private void FillSocials(double width, StackPanel socials)
+    {
+        int slots = Math.Max(1, (int)((width + 20) / 80) - (settings.ShowMap ? 1 : 0));
+        bool hasBatches = settings.Social.Count > slots;
+        int visible = hasBatches ? Math.Max(1, slots - 2) : slots;
+        int batches = (settings.Social.Count + visible - 1) / visible;
+        socialBatch = Math.Min(socialBatch, batches - 1);
+        socials.Children.Clear();
+
+        if (hasBatches)
+            AddSocialNavigation(-1, "BrowserBack", "Предыдущие соцсети", socialBatch > 0);
+        int end = Math.Min(settings.Social.Count, (socialBatch + 1) * visible);
+        for (int i = socialBatch * visible; i < end; i++)
+        {
+            var link = settings.Social[i];
+            var picture = KioskUi.DecodeImage(link.Icon);
+            object face = picture == null
+                ? new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(link.Title) ? "↗" : StringInfo.GetNextTextElement(link.Title.Trim()).ToUpperInvariant(),
+                    FontSize = 24, Foreground = KioskUi.VisitorInk
+                }
+                : new Image { Source = picture, Width = 37, Height = 37 };
+            var button = RoundButton(face, () => open?.Invoke(link), link.Title);
+            button.Margin = new Thickness(0, 0, 20, 0);
+            socials.Children.Add(button);
+        }
+        if (hasBatches)
+            AddSocialNavigation(1, "BrowserForward", "Следующие соцсети", socialBatch + 1 < batches);
+
+        void AddSocialNavigation(int direction, string icon, string title, bool enabled)
+        {
+            var button = RoundButton(KioskUi.VisitorIcon(icon, 14, 22), () =>
+            {
+                socialBatch += direction;
+                FillSocials(width, socials);
+            }, title);
+            button.Margin = new Thickness(0, 0, 20, 0);
+            button.IsEnabled = enabled;
+            socials.Children.Add(button);
+        }
+    }
+
+    private static Button RoundButton(object face, Action clicked, string title)
+    {
+        var button = KioskUi.VisitorButton(face, clicked, title);
+        button.Width = button.Height = 60;
+        KioskUi.MenuShadow(button);
+        return button;
     }
 
     private void Move(int direction)
@@ -218,13 +281,14 @@ internal sealed class MenuView : Grid
         if (target >= 0 && target < BatchCount)
         {
             batchIndex = target;
-            FillTiles();
+            FillLinks();
             return;
         }
         if (previewPage != null || pageIndex + direction < 0 || pageIndex + direction >= settings.Pages.Count)
             return;
+
         pageIndex += direction;
-        batchIndex = direction > 0 ? 0 : BatchCount - 1;
+        batchIndex = direction > 0 ? 0 : int.MaxValue;
         DrawPage();
     }
 }

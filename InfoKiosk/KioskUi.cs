@@ -10,6 +10,34 @@ namespace InfoKiosk;
 
 internal static class KioskUi
 {
+    public static readonly Brush VisitorInk = BrushFrom("#0F0F0F");
+    public static readonly Brush VisitorBlue = BrushFrom("#387EE8");
+    public static readonly Brush BrowserGray = BrushFrom("#4D4D4D");
+    public static readonly Brush BrowserSurface = BrushFrom("#E4E4E4");
+
+    public static Button VisitorButton(object content, Action click, string? label = null, string style = "VisitorButton")
+    {
+        var button = Button(content, click, label);
+        button.SetResourceReference(FrameworkElement.StyleProperty, style);
+        return button;
+    }
+
+    public static Image VisitorIcon(string resource, double width, double height) => new()
+    {
+        Source = (ImageSource)Application.Current.FindResource(resource),
+        Width = width,
+        Height = height
+    };
+
+    public static BitmapImage VisitorImage(string path) =>
+        new(new Uri("pack://application:,,,/InfoKiosk;component/" + path, UriKind.Absolute));
+
+    public static void MenuShadow(UIElement element) =>
+        element.Effect = new System.Windows.Media.Effects.DropShadowEffect
+        {
+            Color = Colors.Black, BlurRadius = 8, ShadowDepth = 5, Opacity = 0.15
+        };
+
     public static Button Button(object content, Action click, string? label = null, bool round = false)
     {
         var button = new Button { Content = content };
@@ -78,9 +106,14 @@ internal static class KioskUi
         var keys = new[] { "Canvas", "Panel", "Border", "Ink", "Muted", "Accent", "AccentInk" };
         for (int i = 0; i < keys.Length; i++)
         {
-            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
-            brush.Freeze();
-            Application.Current.Resources[keys[i]] = brush;
+            Application.Current.Resources[keys[i]] = BrushFrom(colors[i]);
         }
+    }
+
+    private static Brush BrushFrom(string color)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        brush.Freeze();
+        return brush;
     }
 }
