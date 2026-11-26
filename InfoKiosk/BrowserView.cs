@@ -1,0 +1,387 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace InfoKiosk;
+
+internal sealed class BrowserView : Grid, IDisposable
+{
+    private readonly Window owner;
+    private readonly SitePolicy policy;
+    private readonly string titleMode;
+    private readonly WebView2 web = new();
+    private readonly Grid viewport = new();
+    private readonly Border scrollTrack = new() { Width = 10 };
+    private readonly Border scrollThumb = new() { Width = 6, CornerRadius = new CornerRadius(3) };
+    private readonly Canvas scrollIndicator = new() { IsHitTestVisible = false };
+    private readonly TextBlock caption = KioskUi.Text("Браузер", 16);
+    private readonly TextBlock address = KioskUi.Text("", 13, "Muted");
+    private readonly TextBlock status = KioskUi.Text("", 14, "Muted");
+    private readonly Popup controlsPopup;
+    private readonly Popup keyboardPopup;
+    private readonly Border keyboardPanel;
+    private readonly DispatcherTimer scrollTimer = new() { Interval = TimeSpan.FromMilliseconds(220) };
+    private readonly SemaphoreSlim inputQueue = new(1);
+    private readonly Button back;
+    private readonly Button forward;
+    private readonly Button reload;
+    private CoreWebView2? core;
+    private bool keyboardVisible;
+    private bool disposed;
+    private bool readingScroll;
+    private bool loading;
+
+    public BrowserView(Window owner, KioskSettings settings, Action close)
+    {
+        this.owner = owner;
+        policy = new SitePolicy(settings);
+        titleMode = settings.BrowserTitle;
+        SetResourceReference(BackgroundProperty, "Canvas");
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition());
+
+        var chrome = new DockPanel();
+        back = BrowserButton("←", () => core?.GoBack(), "Назад");
+        forward = BrowserButton("→", () => core?.GoForward(), "Вперёд");
+        reload = BrowserButton("↻", () => core?.Reload(), "Обновить");
+        back.IsEnabled = forward.IsEnabled = reload.IsEnabled = false;
+
+        var navigation = new StackPanel { Orientation = Orientation.Horizontal };
+        navigation.Children.Add(back);
+        navigation.Children.Add(forward);
+        navigation.Children.Add(reload);
+        DockPanel.SetDock(navigation, Dock.Left);
+        chrome.Children.Add(navigation);
+
+        var home = BrowserButton("✕  Меню", close, "Закрыть браузер и вернуться в меню");
+        KioskUi.Accent(home);
+        DockPanel.SetDock(home, Dock.Right);
+        chrome.Children.Add(home);
+
+        var titles = new StackPanel { Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        caption.TextTrimming = address.TextTrimming = TextTrimming.CharacterEllipsis;
+        caption.FontWeight = FontWeights.SemiBold;
+        titles.Children.Add(caption);
+        titles.Children.Add(address);
+        chrome.Children.Add(titles);
+
+        var top = new StackPanel();
+        top.Children.Add(chrome);
+        status.Margin = new Thickness(6, 2, 6, 3);
+        status.TextWrapping = TextWrapping.Wrap;
+        top.Children.Add(status);
+        Children.Add(KioskUi.Panel(top, new Thickness(6, 2, 6, 2)));
+
+        var content = new DockPanel();
+        scrollTrack.SetResourceReference(Border.BackgroundProperty, "Panel");
+        scrollThumb.SetResourceReference(Border.BackgroundProperty, "Accent");
+        scrollThumb.Visibility = Visibility.Collapsed;
+        Canvas.SetLeft(scrollThumb, 2);
+        scrollIndicator.Children.Add(scrollThumb);
+        scrollTrack.Child = scrollIndicator;
+        DockPanel.SetDock(scrollTrack, Dock.Right);
+        content.Children.Add(scrollTrack);
+        viewport.ClipToBounds = true;
+        viewport.Children.Add(web);
+        content.Children.Add(viewport);
+        SetRow(content, 1);
+        Children.Add(content);
+
+        var scrollButtons = new StackPanel();
+        scrollButtons.Children.Add(BrowserButton("↑", () => Scroll(-1), "Прокрутить вверх", true));
+        scrollButtons.Children.Add(BrowserButton("↓", () => Scroll(1), "Прокрутить вниз", true));
+        scrollButtons.Children.Add(BrowserButton("⌨", ToggleKeyboard, "Показать или скрыть клавиатуру", true));
+        controlsPopup = Overlay(scrollButtons);
+        keyboardPanel = KioskUi.Panel(new TouchKeyboard(SendKey, HideKeyboard), new Thickness(3));
+        keyboardPanel.CornerRadius = new CornerRadius(14);
+        keyboardPanel.BorderThickness = new Thickness(1);
+        keyboardPanel.SetResourceReference(Border.BorderBrushProperty, "Border");
+        keyboardPopup = Overlay(keyboardPanel);
+
+        viewport.SizeChanged += ViewportChanged;
+        owner.Activated += OwnerActivationChanged;
+        owner.Deactivated += OwnerActivationChanged;
+        scrollTimer.Tick += ReadScroll;
+    }
+
+    public async Task OpenAsync(KioskLink link)
+    {
+        caption.Text = link.Title;
+        var uri = SitePolicy.WebUri(link.Url);
+        if (uri == null || !policy.Allows(uri.AbsoluteUri))
+        {
+            SetStatus("Переход на этот сайт запрещён настройками киоска.");
+            return;
+        }
+
+        loading = true;
+        SetStatus("Запуск браузера…");
+        try
+        {
+            string? runtimeDirectory = null;
+#if LEGACY
+            string fixedRuntime = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Runtime");
+            if (File.Exists(Path.Combine(fixedRuntime, "msedgewebview2.exe")))
+                runtimeDirectory = fixedRuntime;
+            string version = CoreWebView2Environment.GetAvailableBrowserVersionString(runtimeDirectory);
+            if (!version.StartsWith("109.", StringComparison.Ordinal))
+                throw new InvalidOperationException("Для сборки Legacy требуется WebView2 Runtime версии 109.");
+#endif
+            var profile = Path.Combine(SettingsStore.DataDirectory, "Browser", BuildInfo.Flavor, BuildInfo.Architecture);
+            var environment = await CoreWebView2Environment.CreateAsync(runtimeDirectory, profile);
+            if (disposed)
+                return;
+            await web.EnsureCoreWebView2Async(environment);
+            if (disposed)
+                return;
+
+            core = web.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            core.Settings.AreDefaultScriptDialogsEnabled = false;
+            core.Settings.AreHostObjectsAllowed = false;
+            core.Settings.IsWebMessageEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+            core.DownloadStarting += (_, e) => { e.Cancel = true; e.Handled = true; };
+            core.NavigationStarting += NavigationStarting;
+            core.FrameNavigationStarting += (_, e) => e.Cancel = e.Uri != "about:blank" && e.Uri != "about:srcdoc" && !policy.Allows(e.Uri);
+            core.NewWindowRequested += (_, e) =>
+            {
+                e.Handled = true;
+                if (policy.Allows(e.Uri))
+                    core.Navigate(e.Uri);
+                else
+                    SetStatus("Всплывающее окно заблокировано настройками киоска.");
+            };
+            core.NavigationCompleted += (_, e) =>
+            {
+                if (e.IsSuccess)
+                    SetStatus("");
+                else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+                    SetStatus($"Не удалось загрузить страницу ({e.WebErrorStatus}).");
+                UpdateCaption();
+            };
+            core.HistoryChanged += (_, _) => UpdateCaption();
+            core.SourceChanged += (_, _) => UpdateCaption();
+            core.DocumentTitleChanged += (_, _) => UpdateCaption();
+            core.ProcessFailed += (_, _) => SetStatus("Сбой браузера. Обновите страницу или откройте её снова из меню.");
+
+            using var resource = typeof(BrowserView).Assembly.GetManifestResourceStream("InfoKiosk.BrowserPage.js")!;
+            using var reader = new StreamReader(resource);
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(reader.ReadToEnd());
+            if (disposed)
+                return;
+            loading = false;
+            core.Navigate(uri.AbsoluteUri);
+            reload.IsEnabled = true;
+            scrollTimer.Start();
+            PositionOverlays();
+        }
+        catch (Exception error) when (!disposed)
+        {
+            loading = false;
+            web.Visibility = Visibility.Hidden;
+            string dependency = BuildInfo.Flavor == "Legacy"
+                ? "Установите WebView2 Runtime 109 для этой сборки." : "Установите WebView2 Evergreen Runtime.";
+            SetStatus($"Не удалось запустить браузер. {dependency} {error.Message}");
+        }
+        catch (Exception) when (disposed)
+        {
+            // Closing the view can interrupt asynchronous initialization.
+        }
+    }
+
+    private void NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!policy.Allows(e.Uri))
+        {
+            e.Cancel = true;
+            SetStatus("Переход на этот сайт запрещён настройками киоска.");
+            return;
+        }
+        SetStatus("Загрузка страницы…");
+        HideKeyboard();
+        scrollThumb.Visibility = Visibility.Collapsed;
+    }
+
+    private void UpdateCaption()
+    {
+        if (core == null || disposed)
+            return;
+        string uri = core.Source;
+        string title = core.DocumentTitle;
+        bool hasAddress = SitePolicy.WebUri(uri) != null;
+        caption.Text = titleMode == "Адрес" && hasAddress ? uri :
+            !string.IsNullOrWhiteSpace(title) ? title : "Браузер";
+        caption.ToolTip = caption.Text;
+        address.Text = uri;
+        address.ToolTip = uri;
+        address.Visibility = titleMode == "Название и адрес" && hasAddress ? Visibility.Visible : Visibility.Collapsed;
+        back.IsEnabled = core.CanGoBack;
+        forward.IsEnabled = core.CanGoForward;
+    }
+
+    private void SetStatus(string message)
+    {
+        status.Text = message;
+        status.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private Button BrowserButton(object text, Action click, string name, bool round = false)
+    {
+        var button = KioskUi.Button(text, click, name, round);
+        button.Focusable = false;
+        button.IsTabStop = false;
+        if (!round)
+            button.MinWidth = 48;
+        return button;
+    }
+
+    // The WPF WebView2 uses a child HWND. A non-activating popup can draw above it
+    // while leaving keyboard focus in the web document, including inside frames.
+    private Popup Overlay(UIElement child) => new()
+    {
+        PlacementTarget = viewport,
+        Placement = PlacementMode.Relative,
+        AllowsTransparency = true,
+        Focusable = false,
+        StaysOpen = true,
+        Child = child
+    };
+
+    private void ViewportChanged(object sender, SizeChangedEventArgs e) => PositionOverlays();
+
+    private void OwnerActivationChanged(object? sender, EventArgs e) => PositionOverlays();
+
+    private void PositionOverlays()
+    {
+        bool visible = !disposed && !loading && core != null && owner.IsActive &&
+                       viewport.ActualHeight > 0 && viewport.ActualWidth > 0;
+        if (visible)
+        {
+            double width = viewport.ActualWidth;
+            double height = viewport.ActualHeight;
+            keyboardPanel.Width = Math.Max(0, Math.Min(950, width - 20));
+            keyboardPanel.Height = Math.Min(230, height * 0.55);
+            controlsPopup.HorizontalOffset = Math.Max(0, width - 67);
+            controlsPopup.VerticalOffset = Math.Max(0, (height - (keyboardVisible ? keyboardPanel.Height : 0) - 180) / 2);
+            keyboardPopup.HorizontalOffset = (width - keyboardPanel.Width) / 2;
+            keyboardPopup.VerticalOffset = Math.Max(0, height - keyboardPanel.Height - 8);
+        }
+        controlsPopup.IsOpen = visible;
+        keyboardPopup.IsOpen = visible && keyboardVisible;
+    }
+
+    private void ToggleKeyboard()
+    {
+        keyboardVisible = !keyboardVisible;
+        PositionOverlays();
+        if (keyboardVisible)
+            _ = RunScript("window.__infoKioskPage?.reveal()");
+    }
+
+    private void HideKeyboard()
+    {
+        keyboardVisible = false;
+        PositionOverlays();
+    }
+
+    private void Scroll(int direction) => _ = RunScript($"window.__infoKioskPage?.scroll({direction})");
+
+    private async void ReadScroll(object? sender, EventArgs e)
+    {
+        if (readingScroll || disposed || !owner.IsActive)
+            return;
+        readingScroll = true;
+        try
+        {
+            string state = await RunScript("window.__infoKioskPage?.state()");
+            var parts = state.Trim('"').Split(',');
+            if (disposed || parts.Length != 3 ||
+                !double.TryParse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture, out double offset) ||
+                !double.TryParse(parts[1], NumberStyles.Number, CultureInfo.InvariantCulture, out double max) ||
+                !double.TryParse(parts[2], NumberStyles.Number, CultureInfo.InvariantCulture, out double view) || max <= 0 || view <= 0)
+            {
+                scrollThumb.Visibility = Visibility.Collapsed;
+                return;
+            }
+            double height = scrollTrack.ActualHeight;
+            scrollThumb.Height = Math.Min(height, Math.Max(22, height * view / (max + view)));
+            Canvas.SetTop(scrollThumb, (height - scrollThumb.Height) * Math.Min(1, Math.Max(0, offset / max)));
+            scrollThumb.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            readingScroll = false;
+        }
+    }
+
+    private async Task<string> RunScript(string script)
+    {
+        if (disposed || core == null)
+            return "";
+        try { return await core.ExecuteScriptAsync(script); }
+        catch (InvalidOperationException) { return ""; }
+        catch (System.Runtime.InteropServices.COMException) { return ""; }
+    }
+
+    private async void SendKey(string key, bool text)
+    {
+        await inputQueue.WaitAsync();
+        try
+        {
+            if (disposed || core == null || !keyboardVisible)
+                return;
+            if (text)
+            {
+                // All text comes from the built-in keyboard layout.
+                await core.CallDevToolsProtocolMethodAsync("Input.insertText", "{\"text\":\"" + key + "\"}");
+                return;
+            }
+            int virtualKey = key switch
+            {
+                "Backspace" => 8, "Tab" => 9, "Enter" => 13, "ArrowLeft" => 37, "ArrowRight" => 39,
+                _ => throw new ArgumentOutOfRangeException(nameof(key))
+            };
+            string properties = $",\"key\":\"{key}\",\"code\":\"{key}\",\"windowsVirtualKeyCode\":{virtualKey}";
+            await core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"rawKeyDown\"" + properties + "}");
+            if (disposed)
+                return;
+            if (key == "Enter")
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"char\",\"text\":\"\\r\"" + properties + "}");
+            if (!disposed)
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyUp\"" + properties + "}");
+        }
+        catch (InvalidOperationException) { }
+        catch (System.Runtime.InteropServices.COMException) { }
+        finally
+        {
+            inputQueue.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (disposed)
+            return;
+        disposed = true;
+        scrollTimer.Stop();
+        controlsPopup.IsOpen = false;
+        keyboardPopup.IsOpen = false;
+        owner.Activated -= OwnerActivationChanged;
+        owner.Deactivated -= OwnerActivationChanged;
+        viewport.SizeChanged -= ViewportChanged;
+        web.Dispose();
+    }
+}
