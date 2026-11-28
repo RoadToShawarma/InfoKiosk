@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,11 +11,13 @@ public partial class MainWindow : Window
 {
     private KioskSettings settings = new();
     private MenuView? menu;
-    private BrowserView? browser;
+    private IDisposable? webView;
+    private IInputElement? focusBeforeAbout;
 
     public MainWindow()
     {
         InitializeComponent();
+        AboutVersion.Text = $"Версия {BuildInfo.Version} · {BuildInfo.Flavor} · {BuildInfo.Architecture}";
         string? loadError = null;
         try { settings = SettingsStore.Load(); }
         catch (Exception error) { loadError = error.Message; }
@@ -24,14 +27,22 @@ public partial class MainWindow : Window
         Loaded += (_, _) => Focus();
         PreviewKeyDown += (_, e) =>
         {
-            if (browser == null && e.Key == Key.F12 &&
+            if (AboutOverlay.IsVisible)
+            {
+                e.Handled = true;
+                if (e.Key == Key.Escape)
+                    HideAbout();
+                return;
+            }
+
+            if (webView == null && e.Key == Key.F12 &&
                 Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
             {
                 e.Handled = true;
                 OpenSettings();
             }
         };
-        Closed += (_, _) => browser?.Dispose();
+        Closed += (_, _) => webView?.Dispose();
         if (loadError != null)
         {
             // Keep the menu available so an administrator can import a backup.
@@ -43,20 +54,26 @@ public partial class MainWindow : Window
 
     private void ShowMenu()
     {
-        browser?.Dispose();
-        browser = null;
+        webView?.Dispose();
+        webView = null;
         Screen.Children.Clear();
         if (menu == null)
         {
             bool hasElements = settings.Pages.Any(page => page.Links.Count > 0) ||
                                settings.ShowMap || (settings.ShowSocial && settings.Social.Count > 0);
             menu = new MenuView(settings, OpenLink, ShowAbout,
-                addElements: hasElements ? null : () => OpenSettings(editMenu: true));
-            menu.PreviewMouseRightButtonUp += (_, e) =>
+                addElements: hasElements ? null : () => OpenSettings(editMenu: true),
+                exit: hasElements ? null : Close, openMap: OpenMap);
+            menu.ContextMenu = new ContextMenu();
+            AddMenuAction("Настройки", () => OpenSettings());
+            AddMenuAction("Выход", Close);
+
+            void AddMenuAction(string title, Action action)
             {
-                e.Handled = true;
-                OpenSettings();
-            };
+                var item = new MenuItem { Header = title };
+                item.Click += (_, _) => action();
+                menu.ContextMenu.Items.Add(item);
+            }
         }
         Screen.Children.Add(menu);
 
@@ -66,14 +83,30 @@ public partial class MainWindow : Window
 
     private async void OpenLink(KioskLink link)
     {
-        browser = new BrowserView(this, settings, ShowMenu);
-        Screen.Children.Clear();
-        Screen.Children.Add(browser);
+        var browser = new BrowserView(this, settings, ShowMenu);
+        ShowWebView(browser);
         await browser.OpenAsync(link);
+    }
+
+    private async void OpenMap()
+    {
+        var map = new MapView(settings, ShowMenu);
+        ShowWebView(map);
+        await map.OpenAsync(settings.MapUrl);
+    }
+
+    private void ShowWebView<T>(T view) where T : UIElement, IDisposable
+    {
+        webView?.Dispose();
+        webView = view;
+        Screen.Children.Clear();
+        Screen.Children.Add(view);
     }
 
     private void OpenSettings(bool editMenu = false)
     {
+        if (!Authorize("Настройки"))
+            return;
         var dialog = new SettingsWindow(this, settings, editMenu);
         if (dialog.ShowDialog() != true)
             return;
@@ -83,60 +116,41 @@ public partial class MainWindow : Window
         ShowMenu();
     }
 
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel && !Authorize("Выход"))
+            e.Cancel = true;
+    }
+
+    private bool Authorize(string title)
+    {
+        var hash = settings.AdminPasswordHash;
+        if (string.IsNullOrEmpty(hash))
+            return true;
+        var dialog = new PasswordDialog(this, title,
+            password => AdminPassword.Matches(hash!, password) ? null : "Неверный пароль.");
+        return dialog.ShowDialog() == true;
+    }
+
     private void ShowAbout()
     {
-        var dialog = new Window
-        {
-            Owner = this,
-            Title = "О программе",
-            Icon = Icon,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            WindowStyle = WindowStyle.None,
-            ResizeMode = ResizeMode.NoResize,
-            ShowInTaskbar = false,
-            Width = Math.Min(540, ActualWidth),
-            SizeToContent = SizeToContent.Height,
-            FontFamily = FontFamily
-        };
-        dialog.SetResourceReference(BackgroundProperty, "Panel");
-        var layout = new StackPanel { Margin = new Thickness(24) };
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-        var icon = new Image { Source = Icon, Width = 64, Height = 64, Margin = new Thickness(0, 0, 14, 0) };
-        header.Children.Add(icon);
-        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var title = KioskUi.Text(Title, 26);
-        title.FontWeight = FontWeights.SemiBold;
-        title.TextWrapping = TextWrapping.Wrap;
-        titles.Children.Add(title);
-        titles.Children.Add(KioskUi.Text($"Версия {BuildInfo.Version} · {BuildInfo.Flavor} · {BuildInfo.Architecture}", 15, "Muted"));
-        header.Children.Add(titles);
-        layout.Children.Add(header);
+        focusBeforeAbout = Keyboard.FocusedElement;
+        AboutOverlay.Visibility = Visibility.Visible;
+        AboutOverlay.Focus();
+    }
 
-        foreach (string credit in new[]
-        {
-            "Функционал: RoadToShawarma",
-            "Код: Codex",
-            "UI/UX: Codex, RoadToShawarma",
-            "Страница проекта: GitHub"
-        })
-        {
-            var line = KioskUi.Text(credit);
-            line.Margin = new Thickness(0, 3, 0, 3);
-            layout.Children.Add(line);
-        }
+    private void AboutOverlay_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        HideAbout();
+    }
 
-        var text = KioskUi.Text("Инфокиоск помогает посетителям библиотеки открывать полезные сайты, находить библиотеку на карте и переходить в её социальные сети.", 16, "Muted");
-        text.TextWrapping = TextWrapping.Wrap;
-        text.Margin = new Thickness(0, 12, 0, 14);
-        layout.Children.Add(text);
-
-        var close = KioskUi.Button("Закрыть", dialog.Close);
-        close.IsCancel = true;
-        close.HorizontalAlignment = HorizontalAlignment.Right;
-        KioskUi.Accent(close);
-        layout.Children.Add(close);
-        dialog.Content = layout;
-        dialog.ShowDialog();
+    private void HideAbout()
+    {
+        AboutOverlay.Visibility = Visibility.Collapsed;
+        Keyboard.Focus(focusBeforeAbout ?? this);
+        focusBeforeAbout = null;
     }
 }
 

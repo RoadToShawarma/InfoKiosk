@@ -1,0 +1,6 @@
+<Project>
+    <PropertyGroup Condition="'$(KioskFlavor)' == 'Legacy' and '$(MSBuildProjectExtensionsPath)' == ''">
+        <!-- Keep the Legacy restore from replacing the Modern dependencies used by Rider. -->
+        <MSBuildProjectExtensionsPath>obj\Legacy\</MSBuildProjectExtensionsPath>
+    </PropertyGroup>
+</Project>

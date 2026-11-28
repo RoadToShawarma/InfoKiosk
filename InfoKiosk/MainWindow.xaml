@@ -1,9 +1,40 @@
 <Window x:Class="InfoKiosk.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Инфокиоск библиотеки" Icon="{StaticResource KioskIcon}"
+        Title="Информационный киоск" Icon="{StaticResource KioskIcon}"
         WindowStyle="None" WindowState="Maximized" ResizeMode="NoResize"
         FontFamily="Segoe UI" FontSize="16"
         Foreground="{DynamicResource Ink}" Background="{DynamicResource Canvas}">
-    <Grid x:Name="Screen" />
+    <Grid>
+        <Grid x:Name="Screen" />
+        <Grid x:Name="AboutOverlay" Visibility="Collapsed" Background="#99000000"
+              Focusable="True" AutomationProperties.Name="О программе"
+              PreviewMouseUp="AboutOverlay_MouseUp">
+            <Border MaxWidth="560" Margin="16" Padding="28" VerticalAlignment="Center"
+                    Background="White" CornerRadius="32" UseLayoutRounding="True">
+                <StackPanel TextElement.Foreground="#0F0F0F">
+                    <DockPanel Margin="0,0,0,20">
+                        <Image DockPanel.Dock="Right" Source="Assets/AboutQr.png" Width="99" Height="99"
+                               Margin="20,0,0,0" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                               AutomationProperties.Name="QR-код для https://github.com" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                                       FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="AboutVersion" Margin="0,4,0,0"
+                                       FontSize="15" Foreground="#4D4D4D" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Background="#EAF2FF" CornerRadius="20" Padding="18,12" Margin="0,0,0,20">
+                        <StackPanel>
+                            <TextBlock TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="Функционал: " /><Run Text="RoadToShawarma" /></TextBlock>
+                            <TextBlock Margin="0,5,0,0" TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="Код: " /><Run Text="Codex" /></TextBlock>
+                            <TextBlock Margin="0,5,0,0" TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="UI/UX: " /><Run Text="Codex, RoadToShawarma" /></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock TextWrapping="Wrap"
+                               Text="Программа для информационных киосков. Посетители могут открывать нужные сайты, находить организацию на карте и переходить в её соцсети через полноэкранное меню." />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
 </Window>

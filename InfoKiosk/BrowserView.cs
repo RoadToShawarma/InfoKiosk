@@ -9,16 +9,14 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
 
 namespace InfoKiosk;
 
 internal sealed class BrowserView : Grid, IDisposable
 {
     private readonly Window owner;
-    private readonly SitePolicy policy;
     private readonly string titleMode;
-    private readonly WebView2 web = new();
+    private readonly KioskWebView web;
     private readonly Grid viewport = new();
     private readonly Border scrollTrack = new() { Width = 10 };
     private readonly Border scrollThumb = new() { Width = 6, CornerRadius = new CornerRadius(3) };
@@ -38,7 +36,7 @@ internal sealed class BrowserView : Grid, IDisposable
     private readonly Button back;
     private readonly Button forward;
     private readonly Button reload;
-    private CoreWebView2? core;
+    private CoreWebView2? core => web.Core;
     private bool keyboardVisible;
     private bool disposed;
     private bool readingScroll;
@@ -47,7 +45,7 @@ internal sealed class BrowserView : Grid, IDisposable
     public BrowserView(Window owner, KioskSettings settings, Action close)
     {
         this.owner = owner;
-        policy = new SitePolicy(settings);
+        web = new KioskWebView(settings, SetStatus);
         titleMode = settings.BrowserTitle;
         Background = Brushes.White;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -56,6 +54,7 @@ internal sealed class BrowserView : Grid, IDisposable
         var chrome = new DockPanel { Height = 85, Margin = new Thickness(14, 0, 14, 0) };
         back = BrowserButton(KioskUi.VisitorIcon("BrowserBack", 21, 33), () => core?.GoBack(), "Назад");
         forward = BrowserButton(KioskUi.VisitorIcon("BrowserForward", 21, 33), () => core?.GoForward(), "Вперёд");
+        back.Background = forward.Background = Brushes.Transparent;
         reload = BrowserButton(KioskUi.VisitorIcon("BrowserReload", 30, 30), () => core?.Reload(), "Обновить");
         back.IsEnabled = forward.IsEnabled = reload.IsEnabled = false;
 
@@ -70,11 +69,16 @@ internal sealed class BrowserView : Grid, IDisposable
         DockPanel.SetDock(home, Dock.Right);
         chrome.Children.Add(home);
 
-        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var titles = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        titles.ColumnDefinitions.Add(new ColumnDefinition());
+        titles.ColumnDefinitions.Add(new ColumnDefinition());
         caption.TextTrimming = address.TextTrimming = TextTrimming.CharacterEllipsis;
         caption.Foreground = address.Foreground = KioskUi.VisitorInk;
         caption.TextAlignment = address.TextAlignment = TextAlignment.Center;
         address.Visibility = Visibility.Collapsed;
+        SetColumnSpan(caption, 2);
+        SetColumn(address, 1);
+        address.Margin = new Thickness(12, 0, 0, 0);
         titles.Children.Add(caption);
         titles.Children.Add(address);
         chrome.Children.Add(new Border
@@ -104,7 +108,7 @@ internal sealed class BrowserView : Grid, IDisposable
         DockPanel.SetDock(scrollTrack, Dock.Right);
         content.Children.Add(scrollTrack);
         viewport.ClipToBounds = true;
-        viewport.Children.Add(web);
+        viewport.Children.Add(web.Element);
         content.Children.Add(viewport);
         SetRow(content, 1);
         Children.Add(content);
@@ -131,103 +135,44 @@ internal sealed class BrowserView : Grid, IDisposable
     public async Task OpenAsync(KioskLink link)
     {
         caption.Text = link.Title;
-        var uri = SitePolicy.ConfiguredWebUri(link.Url);
-        if (uri == null || !policy.Allows(uri.AbsoluteUri))
-        {
-            SetStatus("Переход на этот сайт запрещён настройками киоска.");
-            return;
-        }
-
         loading = true;
-        SetStatus("Запуск браузера…");
         try
         {
-            string? runtimeDirectory = null;
-#if LEGACY
-            string fixedRuntime = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Runtime");
-            if (File.Exists(Path.Combine(fixedRuntime, "msedgewebview2.exe")))
-                runtimeDirectory = fixedRuntime;
-            string version = CoreWebView2Environment.GetAvailableBrowserVersionString(runtimeDirectory);
-            if (!version.StartsWith("109.", StringComparison.Ordinal))
-                throw new InvalidOperationException("Для сборки Legacy требуется WebView2 Runtime версии 109.");
-#endif
-            var profile = Path.Combine(SettingsStore.DataDirectory, "Browser", BuildInfo.Flavor, BuildInfo.Architecture);
-            var environment = await CoreWebView2Environment.CreateAsync(runtimeDirectory, profile);
-            if (disposed)
-                return;
-            await web.EnsureCoreWebView2Async(environment);
-            if (disposed)
+            var uri = await web.PrepareAsync(link.Url);
+            if (uri == null || core is not { } session)
                 return;
 
-            core = web.CoreWebView2;
-            core.Settings.AreDevToolsEnabled = false;
-            core.Settings.AreDefaultContextMenusEnabled = false;
-            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-            core.Settings.AreDefaultScriptDialogsEnabled = false;
-            core.Settings.AreHostObjectsAllowed = false;
-            core.Settings.IsWebMessageEnabled = false;
-            core.Settings.IsStatusBarEnabled = false;
-            core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-            core.DownloadStarting += (_, e) => { e.Cancel = true; e.Handled = true; };
-            core.NavigationStarting += NavigationStarting;
-            core.FrameNavigationStarting += (_, e) => e.Cancel = e.Uri != "about:blank" && e.Uri != "about:srcdoc" && !policy.Allows(e.Uri);
-            core.NewWindowRequested += (_, e) =>
+            session.NavigationStarting += (_, e) =>
             {
-                e.Handled = true;
-                if (policy.Allows(e.Uri))
-                    core.Navigate(e.Uri);
-                else
-                    SetStatus("Всплывающее окно заблокировано настройками киоска.");
+                if (e.Cancel)
+                    return;
+                HideKeyboard();
+                scrollThumb.Visibility = Visibility.Collapsed;
             };
-            core.NavigationCompleted += (_, e) =>
-            {
-                if (e.IsSuccess)
-                    SetStatus("");
-                else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                    SetStatus($"Не удалось загрузить страницу ({e.WebErrorStatus}).");
-                UpdateCaption();
-            };
-            core.HistoryChanged += (_, _) => UpdateCaption();
-            core.SourceChanged += (_, _) => UpdateCaption();
-            core.DocumentTitleChanged += (_, _) => UpdateCaption();
-            core.ProcessFailed += (_, _) => SetStatus("Сбой браузера. Обновите страницу или откройте её снова из меню.");
+            session.NavigationCompleted += (_, _) => UpdateCaption();
+            session.HistoryChanged += (_, _) => UpdateCaption();
+            session.SourceChanged += (_, _) => UpdateCaption();
+            session.DocumentTitleChanged += (_, _) => UpdateCaption();
 
             using var resource = typeof(BrowserView).Assembly.GetManifestResourceStream("InfoKiosk.BrowserPage.js")!;
             using var reader = new StreamReader(resource);
-            await core.AddScriptToExecuteOnDocumentCreatedAsync(reader.ReadToEnd());
+            await session.AddScriptToExecuteOnDocumentCreatedAsync(reader.ReadToEnd());
             if (disposed)
                 return;
-            loading = false;
-            core.Navigate(uri.AbsoluteUri);
+            session.Navigate(uri.AbsoluteUri);
             reload.IsEnabled = true;
             scrollTimer.Start();
-            PositionOverlays();
         }
-        catch (Exception error) when (!disposed)
+        catch (Exception error)
+        {
+            if (!disposed)
+                web.ShowStartupError(error);
+        }
+        finally
         {
             loading = false;
-            web.Visibility = Visibility.Hidden;
-            string dependency = BuildInfo.Flavor == "Legacy"
-                ? "Установите WebView2 Runtime 109 для этой сборки." : "Установите WebView2 Evergreen Runtime.";
-            SetStatus($"Не удалось запустить браузер. {dependency} {error.Message}");
+            PositionOverlays();
         }
-        catch (Exception) when (disposed)
-        {
-            // Closing the view can interrupt asynchronous initialization.
-        }
-    }
-
-    private void NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
-    {
-        if (!policy.Allows(e.Uri))
-        {
-            e.Cancel = true;
-            SetStatus("Переход на этот сайт запрещён настройками киоска.");
-            return;
-        }
-        SetStatus("Загрузка страницы…");
-        HideKeyboard();
-        scrollThumb.Visibility = Visibility.Collapsed;
     }
 
     private void UpdateCaption()
@@ -240,10 +185,14 @@ internal sealed class BrowserView : Grid, IDisposable
         caption.Text = titleMode == "Адрес" && hasAddress ? uri :
             !string.IsNullOrWhiteSpace(title) ? title : "Браузер";
         caption.ToolTip = caption.Text;
-        address.Text = uri;
+        address.Text = "·  " + uri;
         address.ToolTip = uri;
         address.Visibility = titleMode == "Название и адрес" && hasAddress ? Visibility.Visible : Visibility.Collapsed;
-        caption.FontSize = address.Visibility == Visibility.Visible ? 16 : 23;
+        bool showBoth = address.Visibility == Visibility.Visible;
+        SetColumnSpan(caption, showBoth ? 1 : 2);
+        caption.TextAlignment = showBoth ? TextAlignment.Right : TextAlignment.Center;
+        address.TextAlignment = TextAlignment.Left;
+        caption.FontSize = showBoth ? 16 : 23;
         back.IsEnabled = core.CanGoBack;
         forward.IsEnabled = core.CanGoForward;
     }
@@ -254,20 +203,22 @@ internal sealed class BrowserView : Grid, IDisposable
         status.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static Button BrowserButton(Image icon, Action click, string name)
+    private static VisitorButton BrowserButton(Image icon, Action click, string name)
     {
         var button = KioskUi.VisitorButton(icon, click, name);
         button.Focusable = false;
         button.IsTabStop = false;
         button.Width = 57;
         button.Height = 57;
+        button.CornerRadius = new CornerRadius(28.5);
         return button;
     }
 
     private static Button SiteButton(Image icon, Action click, string name)
     {
         var button = BrowserButton(icon, click, name);
-        button.Width = button.Height = 60;
+        button.Width = button.Height = 64;
+        button.CornerRadius = new CornerRadius(32);
         button.Background = Brushes.Transparent;
         return button;
     }
@@ -290,22 +241,22 @@ internal sealed class BrowserView : Grid, IDisposable
 
     private void PositionOverlays()
     {
-        bool visible = !disposed && !loading && core != null && owner.IsActive &&
+        bool visible = !disposed && !loading && core != null && web.Element.Visibility == Visibility.Visible && owner.IsActive &&
                        viewport.ActualHeight > 0 && viewport.ActualWidth > 0;
         if (visible)
         {
             double width = viewport.ActualWidth;
             double height = viewport.ActualHeight;
-            double controlsX = Math.Max(0, width - 67);
+            double controlsX = Math.Max(0, width - 71);
             upPopup.HorizontalOffset = bottomControlsPopup.HorizontalOffset = controlsX;
-            upPopup.VerticalOffset = Math.Min(35, Math.Max(0, height - 189));
-            bottomControlsPopup.VerticalOffset = Math.Max(0, height - 164);
+            upPopup.VerticalOffset = Math.Min(35, Math.Max(0, height - 197));
+            bottomControlsPopup.VerticalOffset = Math.Max(0, height - 172);
             double sideInset = Math.Min(82, width / 5);
             const double keyboardAspect = TouchKeyboard.DesignWidth / TouchKeyboard.DesignHeight;
             keyboardPanel.Width = Math.Min(TouchKeyboard.DesignWidth, Math.Min(width - 2 * sideInset, height * 0.70 * keyboardAspect));
             keyboardPanel.Height = keyboardPanel.Width / keyboardAspect;
             keyboardPopup.HorizontalOffset = (width - keyboardPanel.Width) / 2;
-            keyboardPopup.VerticalOffset = Math.Max(0, height - keyboardPanel.Height - 4);
+            keyboardPopup.VerticalOffset = Math.Max(0, height - keyboardPanel.Height);
         }
         upPopup.IsOpen = bottomControlsPopup.IsOpen = visible;
         keyboardIcon.Source = keyboardVisible ? keyboardActiveImage : keyboardInactiveImage;
@@ -356,14 +307,7 @@ internal sealed class BrowserView : Grid, IDisposable
         }
     }
 
-    private async Task<string> RunScript(string script)
-    {
-        if (disposed || core == null)
-            return "";
-        try { return await core.ExecuteScriptAsync(script); }
-        catch (InvalidOperationException) { return ""; }
-        catch (System.Runtime.InteropServices.COMException) { return ""; }
-    }
+    private Task<string> RunScript(string script) => web.RunScriptAsync(script);
 
     private async void SendKey(string key, bool text)
     {

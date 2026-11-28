@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -12,6 +11,8 @@ internal sealed class MenuView : Grid
     private const double LinkHeight = 80;
     private const double Gap = 20;
     private const double NavigationHeight = 60;
+    private const double RoundButtonSize = 60;
+    private const double SocialGap = 20d / 1.5;
     private static readonly Lazy<ImageSource> DefaultBackground = new(() => KioskUi.VisitorImage("Assets/MenuBackground.jpg"));
 
     private readonly KioskSettings settings;
@@ -32,7 +33,7 @@ internal sealed class MenuView : Grid
     private int socialBatch;
 
     public MenuView(KioskSettings settings, Action<KioskLink>? open, Action? about, int? previewPage = null,
-        Action? addElements = null)
+        Action? addElements = null, Action? exit = null, Action? openMap = null)
     {
         this.settings = settings;
         this.open = open;
@@ -47,15 +48,24 @@ internal sealed class MenuView : Grid
         body.SizeChanged += (_, _) => FillLinks();
         Children.Add(body);
 
-        var info = RoundButton(new Image { Source = KioskUi.VisitorImage("AboutGlyph.png"), Width = 9, Height = 41 },
+        var info = RoundButton(KioskIcons.VisitorGlyph("AboutGlyph.png", 9, 41, settings.UsesVisitorAccent),
             () => about?.Invoke(), "О программе");
-        info.HorizontalAlignment = HorizontalAlignment.Right;
-        info.VerticalAlignment = VerticalAlignment.Top;
-        info.Margin = new Thickness(0, 40, 40, 0);
-        Children.Add(info);
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 40, 40, 0)
+        };
+        actions.Children.Add(info);
+        if (exit != null)
+        {
+            var close = RoundButton(KioskIcons.Cross(26), exit, "Закрыть");
+            close.Margin = new Thickness(12, 0, 0, 0);
+            actions.Children.Add(close);
+        }
+        Children.Add(actions);
 
         if (settings.ShowMap || settings.ShowSocial && settings.Social.Count > 0)
-            Children.Add(DrawExtras());
+            Children.Add(DrawExtras(openMap));
 
         DrawPage();
     }
@@ -96,13 +106,22 @@ internal sealed class MenuView : Grid
             links.Children.Add(button);
         }
 
-        if (Page.Links.Count == 0)
+        if (Page.Links.Count == 0 && addElements != null)
         {
-            var empty = KioskUi.VisitorButton(addElements != null ? "+  Добавить элементы" : "На этой странице пока нет ссылок",
-                () => addElements?.Invoke(), addElements != null ? "Добавить элементы" : null);
+            var badge = CreateLinkBadge(linkHeight);
+            badge.Children.Add(KioskIcons.Cross(badge.Width * 0.38, plus: true, fill: Brushes.White));
+            links.Children.Add(LinkFaceButton(badge, new TextBlock
+            {
+                Text = "Добавить элементы", FontSize = Math.Min(22, linkHeight / 1.55)
+            }, addElements, linkHeight));
+        }
+        else if (Page.Links.Count == 0)
+        {
+            var empty = KioskUi.VisitorButton("На этой странице пока нет ссылок", () => { });
             empty.Height = linkHeight;
+            empty.CornerRadius = new CornerRadius(linkHeight / 2);
             empty.FontSize = 22;
-            empty.IsHitTestVisible = empty.Focusable = addElements != null;
+            empty.IsHitTestVisible = empty.Focusable = false;
             KioskUi.MenuShadow(empty);
             links.Children.Add(empty);
         }
@@ -124,43 +143,52 @@ internal sealed class MenuView : Grid
 
     private Button LinkButton(KioskLink link, double height)
     {
-        double iconSize = Math.Max(20, height - 10);
-        var content = new Grid();
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(iconSize) });
-        content.ColumnDefinitions.Add(new ColumnDefinition());
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(iconSize) });
-
-        var icon = new Grid { Width = iconSize, Height = iconSize, VerticalAlignment = VerticalAlignment.Center };
-        icon.Children.Add(new Ellipse { Fill = KioskUi.VisitorBlue });
-        var picture = KioskUi.DecodeImage(link.Icon);
-        if (picture != null)
-        {
+        var icon = CreateLinkBadge(height);
+        if (KioskUi.DecodeImage(link.Icon) is { } picture)
             icon.Children.Add(new Ellipse { Fill = new ImageBrush(picture) { Stretch = Stretch.Uniform } });
-        }
         else
-        {
-            icon.Children.Add(new TextBlock
-            {
-                Text = "↗", FontSize = iconSize / 2.1, Foreground = Brushes.White,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            });
-        }
-        content.Children.Add(icon);
+            icon.Children.Add(KioskIcons.PageLinkGlyph(link.BuiltInIcon ?? KioskIcons.Default, icon.Width * 0.64,
+                settings.UsesVisitorAccent));
 
         var label = new TextBlock
         {
-            Text = link.Title, FontSize = Math.Min(Page.FontSize, height / 1.55), Foreground = KioskUi.VisitorInk,
+            Text = link.Title, FontSize = Math.Min(Page.FontSize, height / 1.55),
             FontWeight = Page.FontStyle.Contains("Полужирный") ? FontWeights.SemiBold : FontWeights.Normal,
-            FontStyle = Page.FontStyle.IndexOf("курсив", StringComparison.OrdinalIgnoreCase) >= 0 ? FontStyles.Italic : FontStyles.Normal,
-            TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
-            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
-            MaxHeight = height - 10, Margin = new Thickness(5, 0, 5, 0)
+            FontStyle = Page.FontStyle.IndexOf("курсив", StringComparison.OrdinalIgnoreCase) >= 0 ? FontStyles.Italic : FontStyles.Normal
         };
+        return LinkFaceButton(icon, label, () => open?.Invoke(link), height);
+    }
+
+    private static Grid CreateLinkBadge(double height)
+    {
+        double size = Math.Max(20, height - 10);
+        var icon = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        var circle = new Ellipse();
+        circle.SetResourceReference(Shape.FillProperty, "Accent");
+        icon.Children.Add(circle);
+        return icon;
+    }
+
+    private static Button LinkFaceButton(Grid icon, TextBlock label, Action clicked, double height)
+    {
+        var content = new Grid();
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(icon.Width) });
+        content.ColumnDefinitions.Add(new ColumnDefinition());
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(icon.Width) });
+        content.Children.Add(icon);
+        label.Foreground = KioskUi.VisitorInk;
+        label.TextAlignment = TextAlignment.Center;
+        label.TextWrapping = TextWrapping.Wrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.MaxHeight = height - 10;
+        label.Margin = new Thickness(5, 0, 5, 0);
         SetColumn(label, 1);
         content.Children.Add(label);
 
-        var button = KioskUi.VisitorButton(content, () => open?.Invoke(link), link.Title);
+        var button = KioskUi.VisitorButton(content, clicked, label.Text);
         button.Height = height;
+        button.CornerRadius = new CornerRadius(height / 2);
         button.Padding = new Thickness(5);
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         KioskUi.MenuShadow(button);
@@ -175,13 +203,7 @@ internal sealed class MenuView : Grid
         var arrow = new Border
         {
             Background = Brushes.White, CornerRadius = new CornerRadius(25), Width = 50, Height = 50,
-            Child = new Path
-            {
-                Data = Geometry.Parse(back ? "M 14,0 L 0,11 L 14,22" : "M 0,0 L 14,11 L 0,22"),
-                Stroke = KioskUi.VisitorBlue, StrokeThickness = 5,
-                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            }
+            Child = KioskUi.NavigationArrow(back, settings.UsesVisitorAccent)
         };
         DockPanel.SetDock(arrow, back ? Dock.Left : Dock.Right);
         face.Children.Add(arrow);
@@ -193,7 +215,10 @@ internal sealed class MenuView : Grid
 
         var button = KioskUi.VisitorButton(face, () => Move(direction), title);
         button.Width = Math.Min(200, Math.Max(0, (links.Width - 8) / 2));
+        button.CornerRadius = new CornerRadius(Math.Min(NavigationHeight, button.Width) / 2);
         button.Background = KioskUi.VisitorBlue;
+        if (settings.UsesVisitorAccent)
+            button.SetResourceReference(Control.BackgroundProperty, "Accent");
         button.HorizontalAlignment = back ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         button.Padding = new Thickness(5);
@@ -201,32 +226,40 @@ internal sealed class MenuView : Grid
         return button;
     }
 
-    private Grid DrawExtras()
+    private Grid DrawExtras(Action? openMap)
     {
-        var space = new Grid { Height = 60, Margin = new Thickness(40, 0, 40, 44), VerticalAlignment = VerticalAlignment.Bottom };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        space.Children.Add(buttons);
+        var space = new Grid { Height = RoundButtonSize, Margin = new Thickness(40, 0, 40, 44), VerticalAlignment = VerticalAlignment.Bottom };
+        space.ColumnDefinitions.Add(new ColumnDefinition());
+        space.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bool showSocials = settings.ShowSocial && settings.Social.Count > 0;
         if (settings.ShowMap)
         {
-            var map = new KioskLink { Title = settings.MapService, Url = settings.MapUrl };
-            var mapButton = RoundButton(new TextBlock { Text = "⌖", FontSize = 34, Foreground = KioskUi.VisitorInk },
-                () => open?.Invoke(map), "Организация на карте · " + map.Title);
-            mapButton.Margin = new Thickness(0, 0, 20, 0);
-            buttons.Children.Add(mapButton);
+            var mapButton = RoundButton(KioskIcons.VisitorGlyph("Assets/Map.png", RoundButtonSize, RoundButtonSize, settings.UsesVisitorAccent),
+                () => openMap?.Invoke(), "Организация на карте · " + settings.MapService);
+            mapButton.Margin = new Thickness(showSocials ? Gap : 0, 0, 0, 0);
+            SetColumn(mapButton, 1);
+            space.Children.Add(mapButton);
         }
 
-        var socials = new StackPanel { Orientation = Orientation.Horizontal };
-        if (settings.ShowSocial && settings.Social.Count > 0)
+        if (showSocials)
         {
-            buttons.Children.Add(socials);
-            space.SizeChanged += (_, _) => FillSocials(space.ActualWidth, socials);
+            var socials = new StackPanel { Orientation = Orientation.Horizontal };
+            var socialRow = new Viewbox
+            {
+                Child = socials, StretchDirection = StretchDirection.DownOnly,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            var socialSpace = new Grid();
+            socialSpace.Children.Add(socialRow);
+            space.Children.Add(socialSpace);
+            socialSpace.SizeChanged += (_, _) => FillSocials(socialSpace.ActualWidth, socials);
         }
         return space;
     }
 
     private void FillSocials(double width, StackPanel socials)
     {
-        int slots = Math.Max(1, (int)((width + 20) / 80) - (settings.ShowMap ? 1 : 0));
+        int slots = Math.Max(1, (int)((width + SocialGap) / (RoundButtonSize + SocialGap)));
         bool hasBatches = settings.Social.Count > slots;
         int visible = hasBatches ? Math.Max(1, slots - 2) : slots;
         int batches = (settings.Social.Count + visible - 1) / visible;
@@ -239,17 +272,10 @@ internal sealed class MenuView : Grid
         for (int i = socialBatch * visible; i < end; i++)
         {
             var link = settings.Social[i];
-            var picture = KioskUi.DecodeImage(link.Icon);
-            object face = picture == null
-                ? new TextBlock
-                {
-                    Text = string.IsNullOrWhiteSpace(link.Title) ? "↗" : StringInfo.GetNextTextElement(link.Title.Trim()).ToUpperInvariant(),
-                    FontSize = 24, Foreground = KioskUi.VisitorInk
-                }
-                : new Image { Source = picture, Width = 37, Height = 37 };
-            var button = RoundButton(face, () => open?.Invoke(link), link.Title);
-            button.Margin = new Thickness(0, 0, 20, 0);
-            socials.Children.Add(button);
+            var button = RoundButton(KioskIcons.LinkGlyph(link, 37, settings.UsesVisitorAccent), () => open?.Invoke(link), link.Title);
+            if (!settings.UsesVisitorAccent && string.IsNullOrEmpty(link.Icon) && (link.BuiltInIcon == null || link.BuiltInIcon == KioskIcons.Default))
+                button.SetResourceReference(Control.BackgroundProperty, "Accent");
+            AddSocialButton(button);
         }
         if (hasBatches)
             AddSocialNavigation(1, "BrowserForward", "Следующие соцсети", socialBatch + 1 < batches);
@@ -261,8 +287,14 @@ internal sealed class MenuView : Grid
                 socialBatch += direction;
                 FillSocials(width, socials);
             }, title);
-            button.Margin = new Thickness(0, 0, 20, 0);
             button.IsEnabled = enabled;
+            AddSocialButton(button);
+        }
+
+        void AddSocialButton(Button button)
+        {
+            if (socials.Children.Count > 0)
+                button.Margin = new Thickness(SocialGap, 0, 0, 0);
             socials.Children.Add(button);
         }
     }
@@ -270,7 +302,8 @@ internal sealed class MenuView : Grid
     private static Button RoundButton(object face, Action clicked, string title)
     {
         var button = KioskUi.VisitorButton(face, clicked, title);
-        button.Width = button.Height = 60;
+        button.Width = button.Height = RoundButtonSize;
+        button.CornerRadius = new CornerRadius(RoundButtonSize / 2);
         KioskUi.MenuShadow(button);
         return button;
     }

@@ -12,6 +12,7 @@
         <PlatformTarget Condition="'$(Platform)' != 'x86'">x64</PlatformTarget>
         <DefineConstants Condition="'$(KioskFlavor)' == 'Legacy'">$(DefineConstants);LEGACY</DefineConstants>
         <Version>1.0.0</Version>
+        <Product>Информационный киоск</Product>
     </PropertyGroup>
     <ItemGroup Condition="'$(KioskFlavor)' == 'Legacy'">
         <Reference Include="System.Runtime.Serialization" />
@@ -23,6 +24,7 @@
     <ItemGroup>
         <EmbeddedResource Include="BrowserPage.js" />
         <Resource Include="..\files\Elements\Background.jpg" Link="Assets\MenuBackground.jpg" />
+        <Resource Include="Assets\*.png" />
         <Resource Include="AboutGlyph.png" />
     </ItemGroup>
 </Project>

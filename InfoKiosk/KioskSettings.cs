@@ -13,10 +13,11 @@ public sealed class KioskSettings
 {
     public int FormatVersion { get; set; } = 1;
     public bool AutoStart { get; set; }
+    public string? AdminPasswordHash { get; set; }
     public bool AllowOnlyListed { get; set; }
     public string AllowList { get; set; } = "";
     public string BlockList { get; set; } = "";
-    public string Theme { get; set; } = "Хвойная";
+    public string Theme { get; set; } = ConiferTheme;
     public string BrowserTitle { get; set; } = "Название и адрес";
     public bool ShowSocial { get; set; }
     public bool ShowMap { get; set; }
@@ -25,9 +26,13 @@ public sealed class KioskSettings
     public ObservableCollection<MenuPage> Pages { get; set; } = new() { new MenuPage() };
     public ObservableCollection<KioskLink> Social { get; set; } = new();
 
-    public static readonly string[] Themes = { "Хвойная", "Светлая", "Ночная" };
+    public const string ConiferTheme = "Хвойная";
+    public const string BlueTheme = "Синяя";
+    public static readonly string[] Themes = { ConiferTheme, "Светлая", "Ночная", BlueTheme };
     public static readonly string[] TitleModes = { "Название", "Название и адрес", "Адрес" };
     public static readonly string[] MapServices = { "Яндекс Карты", "2ГИС" };
+
+    internal bool UsesVisitorAccent => Theme is ConiferTheme or BlueTheme;
 
     public void Validate()
     {
@@ -35,6 +40,8 @@ public sealed class KioskSettings
             throw new InvalidDataException("Эта версия формата настроек не поддерживается.");
         if (!Themes.Contains(Theme) || !TitleModes.Contains(BrowserTitle) || !MapServices.Contains(MapService))
             throw new InvalidDataException("Проверьте тему, режим заголовка и сервис карт.");
+        if (!AdminPassword.IsValid(AdminPasswordHash))
+            throw new InvalidDataException("Данные пароля администратора повреждены.");
         if (Pages == null || Pages.Count == 0 || Social == null)
             throw new InvalidDataException("Нужна хотя бы одна страница меню и список соцсетей.");
         _ = new SitePolicy(this);
@@ -64,6 +71,8 @@ public sealed class KioskSettings
             if (link == null || string.IsNullOrWhiteSpace(link.Title) || SitePolicy.ConfiguredWebUri(link.Url) == null)
                 throw new InvalidDataException("Для каждой кнопки и соцсети укажите название и адрес сайта, например example.org.");
             ValidateImage(link.Icon);
+            if (link.BuiltInIcon != null && !KioskIcons.Presets.Any(icon => icon.Id == link.BuiltInIcon))
+                throw new InvalidDataException("Выберите значок из предложенных.");
         }
     }
 
@@ -113,6 +122,7 @@ public sealed class KioskLink : INotifyPropertyChanged
     }
     public string Url { get; set; } = "";
     public string? Icon { get; set; }
+    public string? BuiltInIcon { get; set; }
 }
 
 internal sealed class SitePolicy

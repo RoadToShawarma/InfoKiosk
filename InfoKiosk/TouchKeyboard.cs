@@ -42,6 +42,7 @@ internal sealed class TouchKeyboard : Canvas
 
         var hide = Key(KioskUi.VisitorIcon("BrowserClose", 26, 26), close, 660, 0, 60, 40, "Скрыть клавиатуру");
         hide.Background = KioskUi.BrowserSurface;
+        hide.CornerRadius = new CornerRadius(10, 10, 0, 0);
 
         bool upper = caps ^ shift;
         AddCharacters(russian ? (upper ? "Ё!\"№;%:?*()_+" : "ё1234567890-=") :
@@ -103,10 +104,11 @@ internal sealed class TouchKeyboard : Canvas
         }
     }
 
-    private Button Key(object content, Action action, double x, double y, double width = 48, double height = 48,
+    private VisitorButton Key(object content, Action action, double x, double y, double width = 48, double height = 48,
         string? label = null)
     {
-        var key = KioskUi.VisitorButton(content, action, label, "KeyboardKey");
+        var key = KioskUi.VisitorButton(content, action, label);
+        key.CornerRadius = new CornerRadius(10);
         key.Focusable = false;
         key.IsTabStop = false;
         key.Width = width;

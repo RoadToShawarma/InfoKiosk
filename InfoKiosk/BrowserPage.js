@@ -55,7 +55,9 @@
             if (childState) return;
         }
         const element = scrollArea(direction);
-        if (element) element.scrollBy({ top: direction * Math.max(100, element.clientHeight * 0.63) });
+        if (element) element.scrollBy({
+            top: direction * Math.max(100, element.clientHeight * 0.63), behavior: "smooth"
+        });
     }
 
     function reveal() {
