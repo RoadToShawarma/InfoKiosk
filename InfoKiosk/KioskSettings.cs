@@ -15,6 +15,7 @@ public sealed class KioskSettings
     public bool AutoStart { get; set; }
     public string? AdminPasswordHash { get; set; }
     public bool AllowOnlyListed { get; set; }
+    public bool IncludeLinkSites { get; set; } = true;
     public string AllowList { get; set; } = "";
     public string BlockList { get; set; } = "";
     public string Theme { get; set; } = ConiferTheme;
@@ -32,7 +33,7 @@ public sealed class KioskSettings
     public static readonly string[] TitleModes = { "Название", "Название и адрес", "Адрес" };
     public static readonly string[] MapServices = { "Яндекс Карты", "2ГИС" };
 
-    internal bool UsesVisitorAccent => Theme is ConiferTheme or BlueTheme;
+    internal bool UsesVisitorAccent => Theme is ConiferTheme or BlueTheme or "Светлая";
 
     public void Validate()
     {
@@ -44,7 +45,6 @@ public sealed class KioskSettings
             throw new InvalidDataException("Данные пароля администратора повреждены.");
         if (Pages == null || Pages.Count == 0 || Social == null)
             throw new InvalidDataException("Нужна хотя бы одна страница меню и список соцсетей.");
-        _ = new SitePolicy(this);
         if (ShowMap || !string.IsNullOrWhiteSpace(MapUrl))
         {
             var map = SitePolicy.ConfiguredWebUri(MapUrl);
@@ -62,6 +62,7 @@ public sealed class KioskSettings
             ValidateLinks(page.Links);
         }
         ValidateLinks(Social);
+        _ = new SitePolicy(this);
     }
 
     private static void ValidateLinks(ObservableCollection<KioskLink> links)
@@ -135,6 +136,13 @@ internal sealed class SitePolicy
     {
         whitelist = settings.AllowOnlyListed;
         allowed = ReadHosts(settings.AllowList);
+        if (whitelist && settings.IncludeLinkSites)
+        {
+            var sites = settings.Pages.SelectMany(page => page.Links).Concat(settings.Social)
+                .Select(link => ConfiguredWebUri(link.Url)?.IdnHost.TrimEnd('.'))
+                .OfType<string>();
+            allowed = allowed.Union(sites, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
         blocked = ReadHosts(settings.BlockList);
     }
 

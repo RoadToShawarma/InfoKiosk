@@ -72,6 +72,7 @@ internal sealed class PasswordDialog : Window
     public PasswordDialog(Window owner, string title, Func<string, string?> submit, bool repeatPassword = false)
     {
         Owner = owner;
+        KioskUi.UseSettingsControls(this);
         Title = title;
         Icon = owner.Icon;
         Width = Math.Min(400, owner.ActualWidth);

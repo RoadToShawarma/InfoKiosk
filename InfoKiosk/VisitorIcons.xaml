@@ -50,6 +50,23 @@
             </DrawingGroup>
         </DrawingImage.Drawing>
     </DrawingImage>
+    <!-- files/Elements/apply.svg -->
+    <DrawingImage x:Key="Apply">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#4D4D4D" Geometry="M11.1213 22.0921C9.94974 23.2636 9.94974 25.1631 11.1213 26.3347C12.2929 27.5063 14.1924 27.5063 15.364 26.3347L32.3345 9.36413C33.5061 8.19256 33.5061 6.29306 32.3345 5.12149C31.1629 3.94992 29.2634 3.94992 28.0919 5.12149L11.1213 22.0921Z"/>
+                <GeometryDrawing Brush="#4D4D4D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="17.3848,24.1421,6,20" RadiusX="3" RadiusY="3">
+                            <RectangleGeometry.Transform>
+                                <RotateTransform Angle="135" CenterX="17.3848" CenterY="24.1421"/>
+                            </RectangleGeometry.Transform>
+                        </RectangleGeometry>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
     <DrawingImage x:Key="BrowserClose">
         <DrawingImage.Drawing>
             <DrawingGroup>

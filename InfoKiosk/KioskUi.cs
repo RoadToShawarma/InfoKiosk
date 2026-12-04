@@ -125,15 +125,28 @@ internal static class KioskUi
         }
     }
 
-    public static void ApplyTheme(string theme)
-    {
-        var colors = theme switch
+    internal static string[] ThemeColors(string theme) =>
+        theme switch
         {
             KioskSettings.BlueTheme => new[] { "#EAF2FF", "#FFFFFF", "#8EAEDB", "#13294A", "#435D80", VisitorBlueColor, "#0B1424" },
             "Светлая" => new[] { "#E7ECE6", "#FAFCF7", "#8DACA1", "#193832", "#425C52", "#285A48", "#FFFFFF" },
             "Ночная" => new[] { "#131828", "#222B41", "#53627F", "#F2F4FD", "#BFCBE3", "#C7D8FF", "#182548" },
             _ => new[] { "#102C32", "#193D44", "#407076", "#F6F7EC", "#BCDBD6", "#226634", "#FFFFFF" }
         };
+
+    internal static Brush ApplyInk(string theme) =>
+        theme == "Ночная" ? BrushFrom(ThemeColors(theme)[6]) : Brushes.White;
+
+    internal static void UseSettingsControls(Window window) =>
+        window.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/InfoKiosk;component/SettingsControls.xaml", UriKind.Relative)
+        });
+
+    public static void ApplyTheme(string theme)
+    {
+        var colors = ThemeColors(theme);
+        Application.Current.Resources["ApplyInk"] = ApplyInk(theme);
         var keys = new[] { "Canvas", "Panel", "Border", "Ink", "Muted", "Accent", "AccentInk" };
         for (int i = 0; i < keys.Length; i++)
         {
@@ -141,7 +154,7 @@ internal static class KioskUi
         }
     }
 
-    private static Brush BrushFrom(string color)
+    internal static Brush BrushFrom(string color)
     {
         var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
         brush.Freeze();

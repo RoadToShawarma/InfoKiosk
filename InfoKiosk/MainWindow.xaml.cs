@@ -47,7 +47,7 @@ public partial class MainWindow : Window
         {
             // Keep the menu available so an administrator can import a backup.
             Loaded += (_, _) => MessageBox.Show(this,
-                "Не удалось прочитать сохранённые настройки. Откройте редактор сочетанием Ctrl+Shift+F12.\n\n" + loadError,
+                "Не удалось прочитать сохранённые настройки. Откройте параметры сочетанием Ctrl+Shift+F12.\n\n" + loadError,
                 Title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -63,14 +63,16 @@ public partial class MainWindow : Window
                                settings.ShowMap || (settings.ShowSocial && settings.Social.Count > 0);
             menu = new MenuView(settings, OpenLink, ShowAbout,
                 addElements: hasElements ? null : () => OpenSettings(editMenu: true),
-                exit: hasElements ? null : Close, openMap: OpenMap);
-            menu.ContextMenu = new ContextMenu();
-            AddMenuAction("Настройки", () => OpenSettings());
-            AddMenuAction("Выход", Close);
+                exit: hasElements ? null : Close, openMap: OpenMap,
+                openSettings: hasElements ? null : () => OpenSettings());
+            menu.ContextMenu = new ContextMenu { Style = (Style)FindResource("KioskContextMenu") };
+            AddMenuAction("Параметры", KioskIcons.Gear, () => OpenSettings());
+            AddMenuAction("Редактор", KioskIcons.Document, () => OpenSettings(true));
+            AddMenuAction("Закрыть", KioskIcons.Close, Close);
 
-            void AddMenuAction(string title, Action action)
+            void AddMenuAction(string title, string symbol, Action action)
             {
-                var item = new MenuItem { Header = title };
+                var item = new MenuItem { Header = title, Icon = KioskIcons.ActionIcon(symbol, 18) };
                 item.Click += (_, _) => action();
                 menu.ContextMenu.Items.Add(item);
             }
@@ -105,15 +107,37 @@ public partial class MainWindow : Window
 
     private void OpenSettings(bool editMenu = false)
     {
-        if (!Authorize("Настройки"))
+        if (!Authorize(editMenu ? "Редактор" : "Параметры"))
             return;
-        var dialog = new SettingsWindow(this, settings, editMenu);
+        var originalTheme = settings.Theme;
+        var originalMenu = menu;
+        AdministrationWindow dialog = editMenu
+            ? new EditorWindow(this, settings)
+            : new SettingsWindow(this, settings, PreviewTheme);
         if (dialog.ShowDialog() != true)
+        {
+            if (settings.Theme != originalTheme || menu != originalMenu)
+            {
+                settings.Theme = originalTheme;
+                KioskUi.ApplyTheme(originalTheme);
+                menu = originalMenu;
+                ShowMenu();
+            }
             return;
+        }
         settings = dialog.Result;
         KioskUi.ApplyTheme(settings.Theme);
         menu = null;
         ShowMenu();
+
+        void PreviewTheme(string theme)
+        {
+            if (settings.Theme == theme) return;
+            settings.Theme = theme;
+            KioskUi.ApplyTheme(theme);
+            menu = null;
+            ShowMenu();
+        }
     }
 
     protected override void OnClosing(CancelEventArgs e)
