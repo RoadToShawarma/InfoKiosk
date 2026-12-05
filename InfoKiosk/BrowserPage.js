@@ -3,17 +3,22 @@
     const stateMessage = "InfoKiosk.scrollState";
     const childStates = new WeakMap();
     let lastTarget = null;
-    let styleInstalled = false;
 
     function hideNativeScrollbars() {
-        if (styleInstalled || !document.documentElement) return;
         const style = document.createElement("style");
-        style.textContent = "::-webkit-scrollbar { display: none !important; }";
+        style.textContent = "* { scrollbar-width: none !important; } ::-webkit-scrollbar { display: none !important; }";
         document.documentElement.appendChild(style);
-        styleInstalled = true;
     }
-    hideNativeScrollbars();
-    document.addEventListener("DOMContentLoaded", hideNativeScrollbars, { once: true });
+    if (document.documentElement) {
+        hideNativeScrollbars();
+    } else {
+        const observer = new MutationObserver(() => {
+            if (!document.documentElement) return;
+            observer.disconnect();
+            hideNativeScrollbars();
+        });
+        observer.observe(document, { childList: true });
+    }
 
     function activeFrame() {
         const element = document.activeElement;

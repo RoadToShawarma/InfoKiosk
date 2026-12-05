@@ -31,8 +31,14 @@ internal sealed partial class EditorWindow
     private FrameworkElement SocialEditor()
     {
         var editor = Group();
-        var networks = new WrapPanel();
         var details = new StackPanel();
+        var networks = new ReorderGallery();
+        networks.Moved += (source, destination) =>
+        {
+            draft.Social.Move(source, destination);
+            Select(destination);
+        };
+
         editor.Children.Add(Field("Социальные сети", networks));
         editor.Children.Add(details);
         Refresh();
@@ -57,7 +63,19 @@ internal sealed partial class EditorWindow
                     () => Select(index), index == socialIndex, round: true);
                 tile.SetBinding(ToolTipProperty, new Binding(nameof(network.Title)) { Source = network });
                 tile.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(network.Title)) { Source = network });
-                networks.Children.Add(tile);
+                var remove = KioskUi.Button(KioskIcons.ActionIcon(KioskIcons.Close, 10), () =>
+                {
+                    if (!Confirm("Удаление соцсети", $"Удалить соцсеть «{network.Title}»?", "Удалить"))
+                        return;
+                    draft.Social.RemoveAt(index);
+                    int next = socialIndex > index ? socialIndex - 1 : Math.Min(socialIndex, draft.Social.Count - 1);
+                    Select(Math.Max(0, next));
+                }, "Удалить соцсеть", round: true);
+                var removeLabel = new Binding(nameof(network.Title)) { Source = network, StringFormat = "Удалить соцсеть «{0}»" };
+                // Bind a string property so that WPF applies StringFormat.
+                remove.SetBinding(AutomationProperties.NameProperty, removeLabel);
+                remove.SetBinding(ToolTipProperty, new Binding { Source = remove, Path = new PropertyPath(AutomationProperties.NameProperty) });
+                networks.AddItem(tile, remove);
             }
             networks.Children.Add(GalleryButton(KioskIcons.AddGlyph(26), "Добавить соцсеть", () =>
             {
@@ -70,25 +88,8 @@ internal sealed partial class EditorWindow
             details.Children.Add(Field("Название", Input(link, nameof(link.Title))));
             details.Children.Add(Field("Ссылка (например, example.org)", Input(link, nameof(link.Url))));
             details.Children.Add(SocialIconGallery(link, () => Select(socialIndex)));
-            var previous = KioskUi.Button(KioskIcons.CommandGlyph("BrowserBack", 20), () => Move(-1), "Переместить соцсеть влево");
-            var next = KioskUi.Button(KioskIcons.CommandGlyph("BrowserForward", 20), () => Move(1), "Переместить соцсеть вправо");
-            previous.IsEnabled = socialIndex > 0;
-            next.IsEnabled = socialIndex + 1 < draft.Social.Count;
-            var actions = Row(KioskUi.Button(KioskIcons.ActionIcon(KioskIcons.Trash, 20), () =>
-            {
-                draft.Social.RemoveAt(socialIndex);
-                Select(Math.Max(0, Math.Min(socialIndex, draft.Social.Count - 1)));
-            }, "Удалить соцсеть"), previous, next);
-            actions.Margin = new Thickness(0, 12, 0, 0);
-            details.Children.Add(actions);
         }
 
-        void Move(int offset)
-        {
-            int target = socialIndex + offset;
-            draft.Social.Move(socialIndex, target);
-            Select(target);
-        }
     }
 
     private FrameworkElement SocialIconGallery(KioskLink link, Action refresh)
@@ -148,7 +149,7 @@ internal sealed partial class EditorWindow
 
     private static Button RemoveButton(string title, Action click)
     {
-        var remove = KioskUi.Button("×", click, title);
+        var remove = KioskUi.Button(KioskIcons.ActionIcon(KioskIcons.Close, 10), click, title, round: true);
         remove.HorizontalAlignment = HorizontalAlignment.Right;
         remove.VerticalAlignment = VerticalAlignment.Top;
         remove.Width = remove.Height = 26;

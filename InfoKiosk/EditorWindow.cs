@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace InfoKiosk;
@@ -16,6 +17,9 @@ internal sealed partial class EditorWindow : AdministrationWindow
     private readonly System.Windows.Threading.DispatcherTimer previewTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private ListBox? pageLinks;
     private int socialIndex;
+    private int pageIndex;
+    private static readonly string[] SystemFonts = Fonts.SystemFontFamilies
+        .Select(font => font.Source).Distinct().OrderBy(name => name).ToArray();
 
     public EditorWindow(Window owner, KioskSettings current, Action<KioskSettings, int, int, int> preview)
         : base(owner, current, "Редактор")
@@ -35,8 +39,7 @@ internal sealed partial class EditorWindow : AdministrationWindow
         });
         SetResourceReference(ForegroundProperty, "Ink");
         Layout.Children.Add(tabs);
-        var menu = Group();
-        var pages = List(draft.Pages, 96);
+
         var background = Group();
         background.Children.Add(Check("Показывать фоновое изображение", draft, nameof(draft.ShowBackground)));
         background.Children.Add(BackgroundGallery());
@@ -44,56 +47,22 @@ internal sealed partial class EditorWindow : AdministrationWindow
         previewTimer.Tick += (_, _) =>
         {
             previewTimer.Stop();
-            if (IsVisible && pages.SelectedIndex >= 0)
-                preview(draft, pages.SelectedIndex, pageLinks?.SelectedIndex ?? 0, socialIndex);
+            if (IsVisible && draft.Pages.Count > 0)
+                preview(draft, pageIndex, pageLinks?.SelectedIndex ?? 0, socialIndex);
         };
         Binding.AddSourceUpdatedHandler(this, (_, _) => QueuePreview());
         Loaded += (_, _) => QueuePreview();
         Closed += (_, _) => previewTimer.Stop();
-        var pageDetails = Group();
-        pages.SelectionChanged += (_, _) =>
-        {
-            pageDetails.Children.Clear();
-            pageLinks = null;
-            if (pages.SelectedItem is not MenuPage page)
-                return;
-            pageDetails.Children.Add(Field("Название страницы", Input(page, nameof(page.Title))));
-            pageDetails.Children.Add(Row(
-                Field("Начертание кнопок", Choice(page, nameof(page.FontStyle), MenuPage.FontStyles)),
-                Field("Размер шрифта", Choice(page, nameof(page.FontSize),
-                    new double[] { 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 42 }))));
-            pageDetails.Children.Add(LinkEditor(page.Links));
-            QueuePreview();
-        };
-        menu.Children.Add(Field("Страницы меню", pages));
-        menu.Children.Add(Row(
-            KioskUi.Button("Добавить страницу", () =>
-            {
-                var page = new MenuPage { Title = $"Страница {draft.Pages.Count + 1}" };
-                draft.Pages.Add(page);
-                pages.SelectedItem = page;
-            }),
-            KioskUi.Button("Удалить страницу", () =>
-            {
-                if (draft.Pages.Count > 1 && pages.SelectedItem is MenuPage selected &&
-                    (!selected.Links.Any(link => link.Icon != null) || ConfirmGraphics("Удалить страницу вместе с её значками?")))
-                    RemoveSelected(draft.Pages, pages);
-            }),
-            KioskUi.Button("↑", () => MoveSelected(draft.Pages, pages, -1), "Переместить страницу вверх"),
-            KioskUi.Button("↓", () => MoveSelected(draft.Pages, pages, 1), "Переместить страницу вниз")));
-        draft.Pages.CollectionChanged += (_, _) => QueuePreview();
-        menu.Children.Add(pageDetails);
-        pages.SelectedIndex = 0;
-        AddTab("Меню и ссылки", menu);
+        AddTab("Меню и ссылки", MenuEditor());
 
         var social = Group();
-        social.Children.Add(Check("Показывать блок соцсетей", draft, nameof(draft.ShowSocial)));
+        social.Children.Add(Check("Показывать блок социальных сетей", draft, nameof(draft.ShowSocial)));
         social.Children.Add(SocialEditor());
         AddTab("Соцсети", social);
 
         var map = Group();
         map.Children.Add(Check("Показывать кнопку карты", draft, nameof(draft.ShowMap)));
-        map.Children.Add(Field("Ссылка на организацию (без протокола добавится https://)", Input(draft, nameof(draft.MapUrl))));
+        map.Children.Add(Field("Ссылка на организацию на карте", Input(draft, nameof(draft.MapUrl))));
         AddTab("Карта", map);
 
         var logo = Group();
@@ -119,44 +88,190 @@ internal sealed partial class EditorWindow : AdministrationWindow
             Content = new ScrollViewer { Content = content, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
         });
 
+    private FrameworkElement MenuEditor()
+    {
+        var menu = Group();
+        var details = new StackPanel();
+        var pages = new ReorderGallery();
+        pages.Moved += (source, destination) =>
+        {
+            draft.Pages.Move(source, destination);
+            Select(destination);
+        };
+        menu.Children.Add(Field("Страницы меню", pages));
+        menu.Children.Add(details);
+        Select(0);
+        return menu;
+
+        void Select(int selected)
+        {
+            pageIndex = selected;
+            pages.Children.Clear();
+            for (int i = 0; i < draft.Pages.Count; i++)
+            {
+                int index = i;
+                var tile = GalleryButton(KioskUi.Text((index + 1).ToString(), 20),
+                    $"Страница {index + 1}", () => Select(index), index == selected, round: true);
+                var remove = KioskUi.Button(KioskIcons.ActionIcon(KioskIcons.Close, 10), () =>
+                {
+                    if (!Confirm("Удаление страницы", $"Удалить страницу {index + 1} вместе со всеми её кнопками?", "Удалить"))
+                        return;
+                    draft.Pages.RemoveAt(index);
+                    Select(selected > index ? selected - 1 : Math.Min(selected, draft.Pages.Count - 1));
+                }, $"Удалить страницу {index + 1}", round: true);
+                remove.IsEnabled = draft.Pages.Count > 1;
+                pages.AddItem(tile, remove);
+            }
+            pages.Children.Add(GalleryButton(KioskIcons.AddGlyph(26), "Добавить страницу", () =>
+            {
+                draft.Pages.Add(new MenuPage { Title = $"Страница {draft.Pages.Count + 1}" });
+                Select(draft.Pages.Count - 1);
+            }, round: true));
+
+            var page = draft.Pages[selected];
+            details.Children.Clear();
+            details.Children.Add(FontEditor(page));
+            details.Children.Add(LinkEditor(page.Links));
+            QueuePreview();
+        }
+    }
+
+    private static Grid Columns(params (FrameworkElement Element, GridLength Width)[] columns)
+    {
+        var grid = new Grid();
+        foreach (var (element, width) in columns)
+        {
+            Grid.SetColumn(element, grid.ColumnDefinitions.Count);
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+            grid.Children.Add(element);
+        }
+        return grid;
+    }
+
+    private FrameworkElement FontEditor(MenuPage page)
+    {
+        var family = Choice(page, nameof(page.FontFamily), SystemFonts);
+        family.MinWidth = 0;
+        var size = Choice(page, nameof(page.FontSize),
+            new double[] { 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 42 }.Append(page.FontSize).Distinct().OrderBy(value => value));
+        size.MinWidth = 68;
+        var bold = FormatToggle("Ж", "Полужирный", page.FontStyle.Contains("Полужирный"));
+        bold.FontWeight = FontWeights.Bold;
+        var italic = FormatToggle("К", "Курсив", page.FontStyle.IndexOf("курсив", StringComparison.OrdinalIgnoreCase) >= 0);
+        italic.FontStyle = FontStyles.Italic;
+        var underline = FormatToggle("U", "Подчёркивание", page.Underline);
+        underline.Content = new TextBlock { Text = "U", TextDecorations = TextDecorations.Underline };
+        underline.SetBinding(ToggleButton.IsCheckedProperty, Edit(page, nameof(page.Underline)));
+        bold.Click += UpdateStyle;
+        italic.Click += UpdateStyle;
+
+        var color = new ComboBox
+        {
+            ItemsSource = MenuPage.FontColors.Select(entry => new
+            {
+                Name = entry.Key,
+                Brush = entry.Value ?? KioskUi.MenuTextBrush(draft.Theme)
+            }).ToArray(),
+            SelectedValuePath = "Name",
+            ItemTemplate = (DataTemplate)FindResource("FontColorItem"),
+            MinWidth = 144, MinHeight = 32
+        };
+        TextSearch.SetTextPath(color, "Name");
+        color.SetBinding(Selector.SelectedValueProperty, Edit(page, nameof(page.FontColor)));
+        return Columns((Field("Начертание шрифта", family), new GridLength(1, GridUnitType.Star)),
+            (Field("Размер шрифта", size), GridLength.Auto), (bold, GridLength.Auto), (italic, GridLength.Auto),
+            (underline, GridLength.Auto), (Field("Цвет", color), GridLength.Auto));
+
+        void UpdateStyle(object sender, RoutedEventArgs args)
+        {
+            int index = (bold.IsChecked == true ? 1 : 0) + (italic.IsChecked == true ? 2 : 0);
+            page.FontStyle = MenuPage.FontStyles[index];
+            QueuePreview();
+        }
+
+        static ToggleButton FormatToggle(string text, string name, bool enabled)
+        {
+            var toggle = new ToggleButton { Content = text, ToolTip = name, IsChecked = enabled,
+                Width = 36, Height = 32, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 3) };
+            System.Windows.Automation.AutomationProperties.SetName(toggle, name);
+            toggle.SetResourceReference(StyleProperty, "FormatToggle");
+            return toggle;
+        }
+    }
+
     private StackPanel LinkEditor(ObservableCollection<KioskLink> links)
     {
-        var editor = Group();
-        var list = List(links, 96);
+        var editor = new StackPanel();
+        const int buttonSize = 36;
+        const int buttonGap = 4;
+        var list = List(links, 4 * buttonSize + 3 * buttonGap);
         pageLinks = list;
-        var fields = Group();
-        list.SelectionChanged += (_, _) =>
+        var add = KioskUi.Button(KioskIcons.AddGlyph(18), () =>
+        {
+            var link = new KioskLink { Title = "Новая ссылка" };
+            links.Add(link);
+            list.SelectedItem = link;
+            list.ScrollIntoView(link);
+            status.Text = "";
+        }, "Добавить ссылку");
+        var remove = KioskUi.Button(KioskIcons.ActionIcon(KioskIcons.Trash, 18), () =>
+        {
+            if (list.SelectedItem is KioskLink selected && (selected.Icon == null || ConfirmGraphics("Удалить ссылку вместе с её значком?")))
+                RemoveSelected(links, list);
+        }, "Удалить ссылку");
+        var upArrow = KioskIcons.CommandGlyph("BrowserBack", 18);
+        var downArrow = KioskIcons.CommandGlyph("BrowserForward", 18);
+        upArrow.LayoutTransform = downArrow.LayoutTransform = new RotateTransform(90);
+        var up = KioskUi.Button(upArrow, null, "Переместить вверх");
+        var down = KioskUi.Button(downArrow, null, "Переместить вниз");
+        up.Click += (_, _) => MoveLink(-1);
+        down.Click += (_, _) => MoveLink(1);
+        var actions = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+        foreach (var button in new[] { add, remove, up, down })
+        {
+            button.Width = button.Height = buttonSize;
+            button.Margin = new Thickness(0, 0, 0, button == down ? 0 : buttonGap);
+            button.Padding = new Thickness(2);
+            button.MinHeight = 0;
+            actions.Children.Add(button);
+        }
+        editor.Children.Add(Field("Кнопки страницы", Columns((list, new GridLength(1, GridUnitType.Star)), (actions, GridLength.Auto))));
+        var fields = new StackPanel();
+        editor.Children.Add(fields);
+        list.SelectionChanged += (_, _) => Refresh();
+        list.SelectedIndex = links.Count > 0 ? 0 : -1;
+        if (links.Count == 0)
+            Refresh();
+        return editor;
+
+        void MoveLink(int direction)
+        {
+            MoveSelected(links, list, direction);
+            UpdateActions();
+            list.ScrollIntoView(list.SelectedItem);
+        }
+
+        void UpdateActions()
+        {
+            remove.IsEnabled = list.SelectedIndex >= 0;
+            up.IsEnabled = list.SelectedIndex > 0;
+            down.IsEnabled = list.SelectedIndex >= 0 && list.SelectedIndex + 1 < links.Count;
+        }
+
+        void Refresh()
         {
             QueuePreview();
+            UpdateActions();
             fields.Children.Clear();
             if (list.SelectedItem is not KioskLink link)
                 return;
-            fields.Children.Add(Field("Название", Input(link, nameof(link.Title))));
-            fields.Children.Add(Field("Ссылка (например, example.org)", Input(link, nameof(link.Url))));
-            fields.Children.Add(ImageEditor("Иконка", () => link.Icon, data => link.Icon = data));
-        };
-        editor.Children.Add(Field("Кнопки страницы", list));
-        editor.Children.Add(Row(
-            KioskUi.Button("Добавить ссылку", () =>
-            {
-                var link = new KioskLink { Title = "Новая ссылка" };
-                links.Add(link);
-                list.SelectedItem = link;
-                status.Text = "";
-            }),
-            KioskUi.Button("Удалить", () =>
-            {
-                if (list.SelectedItem is KioskLink selected && (selected.Icon == null || ConfirmGraphics("Удалить ссылку вместе с её значком?")))
-                    RemoveSelected(links, list);
-            }),
-            KioskUi.Button("↑", () => MoveSelected(links, list, -1), "Переместить вверх"),
-            KioskUi.Button("↓", () => MoveSelected(links, list, 1), "Переместить вниз")));
-        editor.Children.Add(fields);
-        if (links.Count > 0)
-            list.SelectedIndex = 0;
-        return editor;
+            var url = Field("Ссылка", Input(link, nameof(link.Url)));
+            url.Margin = new Thickness(0, 6, 0, 3);
+            fields.Children.Add(Columns((Field("Надпись на кнопке", Input(link, nameof(link.Title))), new GridLength(1, GridUnitType.Star)),
+                (url, new GridLength(2, GridUnitType.Star))));
+            fields.Children.Add(ImageEditor("Иконка", () => link.Icon, data => link.Icon = data, round: true));
+        }
     }
-
     private FrameworkElement BackgroundGallery()
     {
         var tiles = new WrapPanel();
@@ -219,17 +334,37 @@ internal sealed partial class EditorWindow : AdministrationWindow
         }
     }
 
-    private FrameworkElement ImageEditor(string label, Func<string?> read, Action<string?> write)
+    private FrameworkElement ImageEditor(string label, Func<string?> read, Action<string?> write, bool round = false)
     {
-        var image = new Image { Width = 56, Height = 44, Source = KioskUi.DecodeImage(read()) };
-        return Field(label, Row(image, KioskUi.Button("Выбрать файл", () => Attempt(() =>
+        var image = new Image { Width = 56, Height = round ? 56 : 44, Source = KioskUi.DecodeImage(read()) };
+        var preview = new Grid();
+        if (round)
+        {
+            image.Stretch = Stretch.UniformToFill;
+            preview.Clip = new EllipseGeometry(new Point(28, 28), 28, 28);
+            preview.SetResourceReference(Panel.BackgroundProperty, "Canvas");
+        }
+        preview.Children.Add(image);
+        void ShowImage(ImageSource? source)
+        {
+            image.Source = source;
+            if (round)
+            {
+                preview.Children.Clear();
+                preview.Children.Add(source == null ? KioskIcons.PresetGlyph("globe", 36, true) : image);
+            }
+        }
+        preview.Width = 56;
+        preview.Height = image.Height;
+        ShowImage(image.Source);
+        return Field(label, Row(preview, KioskUi.Button("Выбрать файл", () => Attempt(() =>
         {
             if (ChooseImage() is { } file)
             {
                 if (read() is { } previous && previous != file.Data && !ConfirmGraphics("Заменить текущее изображение новым?"))
                     return;
                 write(file.Data);
-                image.Source = file.Image;
+                ShowImage(file.Image);
                 QueuePreview();
             }
         })), KioskUi.Button("Убрать", () =>
@@ -237,7 +372,7 @@ internal sealed partial class EditorWindow : AdministrationWindow
             if (read() == null || !ConfirmGraphics($"Удалить изображение «{label}»?"))
                 return;
             write(null);
-            image.Source = null;
+            ShowImage(null);
             QueuePreview();
         })));
     }

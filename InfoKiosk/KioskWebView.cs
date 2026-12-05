@@ -24,7 +24,7 @@ internal sealed class KioskWebView : IDisposable
         this.setStatus = setStatus;
     }
 
-    public async Task<Uri?> PrepareAsync(string url)
+    public async Task<Uri?> PrepareAsync(string url, string loadingMessage = "Загрузка страницы…")
     {
         var uri = SitePolicy.ConfiguredWebUri(url);
         if (uri == null || !policy.Allows(uri.AbsoluteUri))
@@ -64,7 +64,7 @@ internal sealed class KioskWebView : IDisposable
         core.NavigationStarting += (_, e) =>
         {
             e.Cancel = !policy.Allows(e.Uri);
-            setStatus(e.Cancel ? Blocked : "Загрузка страницы…");
+            setStatus(e.Cancel ? Blocked : loadingMessage);
         };
         core.FrameNavigationStarting += (_, e) =>
             e.Cancel = e.Uri != "about:blank" && e.Uri != "about:srcdoc" && !policy.Allows(e.Uri);

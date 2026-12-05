@@ -234,11 +234,12 @@ internal sealed class MenuView : Grid
 
         var label = new TextBlock
         {
-            Text = link.Title, FontSize = Math.Min(Page.FontSize, height / 1.55),
-            FontWeight = Page.FontStyle.Contains("Полужирный") ? FontWeights.SemiBold : FontWeights.Normal,
+            FontFamily = new FontFamily(Page.FontFamily), Text = link.Title, FontSize = Math.Min(Page.FontSize, height / 1.55),
+            TextDecorations = Page.Underline ? TextDecorations.Underline : null,
+            FontWeight = Page.FontStyle.Contains("Полужирный") ? FontWeights.Bold : FontWeights.Normal,
             FontStyle = Page.FontStyle.IndexOf("курсив", StringComparison.OrdinalIgnoreCase) >= 0 ? FontStyles.Italic : FontStyles.Normal
         };
-        return LinkFaceButton(icon, label, () => open?.Invoke(link), height);
+        return LinkFaceButton(icon, label, () => open?.Invoke(link), height, MenuPage.FontColors[Page.FontColor]);
     }
 
     private Grid CreateLinkBadge(double height)
@@ -254,14 +255,14 @@ internal sealed class MenuView : Grid
         return icon;
     }
 
-    private Button LinkFaceButton(Grid icon, TextBlock label, Action clicked, double height)
+    private Button LinkFaceButton(Grid icon, TextBlock label, Action clicked, double height, Brush? textColor = null)
     {
         var content = new Grid();
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(icon.Width) });
         content.ColumnDefinitions.Add(new ColumnDefinition());
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(icon.Width) });
         content.Children.Add(icon);
-        label.Foreground = Night ? Brushes.White : KioskUi.VisitorInk;
+        label.Foreground = textColor ?? KioskUi.MenuTextBrush(settings.Theme);
         label.TextAlignment = TextAlignment.Center;
         label.TextWrapping = TextWrapping.Wrap;
         label.TextTrimming = TextTrimming.CharacterEllipsis;

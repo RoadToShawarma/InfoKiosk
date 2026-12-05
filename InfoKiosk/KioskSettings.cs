@@ -94,10 +94,11 @@ public sealed class KioskSettings
         }
         foreach (var page in Pages)
         {
-            if (page == null || string.IsNullOrWhiteSpace(page.Title) || page.Links == null ||
+            if (page == null || page.Links == null || string.IsNullOrWhiteSpace(page.FontFamily) ||
+                page.FontColor == null || !MenuPage.FontColors.ContainsKey(page.FontColor) ||
                 !MenuPage.FontStyles.Contains(page.FontStyle) || page.FontSize < 14 || page.FontSize > 42 ||
                 double.IsNaN(page.FontSize))
-                throw new InvalidDataException("Укажите название страницы, начертание и размер шрифта от 14 до 42.");
+                throw new InvalidDataException("Проверьте шрифт, цвет и размер текста кнопок (от 14 до 42).");
             ValidateLinks(page.Links);
         }
         ValidateLinks(Social);
@@ -141,7 +142,17 @@ public sealed class MenuPage : INotifyPropertyChanged
     public string? BackgroundImage { get; set; }
     public string BackgroundMode { get; set; } = "Заполнение";
     public static readonly string[] BackgroundModes = { "Заполнение", "По размеру", "Растянуть", "Замостить" };
+    public string FontFamily { get; set; } = "Segoe UI";
+    public string FontColor { get; set; } = ThemeFontColor;
+    public const string ThemeFontColor = "Цвет темы";
+    public static readonly System.Collections.Generic.Dictionary<string, System.Windows.Media.Brush?> FontColors = new()
+    {
+        [ThemeFontColor] = null, ["Чёрный"] = System.Windows.Media.Brushes.Black,
+        ["Белый"] = System.Windows.Media.Brushes.White, ["Красный"] = System.Windows.Media.Brushes.Red,
+        ["Синий"] = System.Windows.Media.Brushes.Blue, ["Зелёный"] = System.Windows.Media.Brushes.Green
+    };
     public double FontSize { get; set; } = 24;
+    public bool Underline { get; set; }
     public string FontStyle { get; set; } = "Полужирный";
     public ObservableCollection<KioskLink> Links { get; set; } = new();
 
@@ -353,7 +364,7 @@ internal static class SettingsStore
     public static void Export(KioskSettings settings, string path)
     {
         if (string.Equals(Path.GetFullPath(path), SettingsPath, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Для экспорта выберите файл, отличный от рабочих настроек киоска.");
+            throw new InvalidDataException("Для экспорта выберите файл, отличающийся от рабочих настроек киоска.");
         WriteFile(settings, path);
     }
 

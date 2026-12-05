@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
@@ -36,6 +37,8 @@ internal sealed class BrowserView : Grid, IDisposable
     private readonly Button back;
     private readonly Button forward;
     private readonly Button reload;
+    private readonly RotateTransform reloadRotation = new();
+    private ulong? activeNavigation;
     private CoreWebView2? core => web.Core;
     private bool keyboardVisible;
     private bool disposed;
@@ -55,7 +58,10 @@ internal sealed class BrowserView : Grid, IDisposable
         back = BrowserButton(KioskUi.VisitorIcon("BrowserBack", 21, 33), () => core?.GoBack(), "Назад");
         forward = BrowserButton(KioskUi.VisitorIcon("BrowserForward", 21, 33), () => core?.GoForward(), "Вперёд");
         back.Background = forward.Background = Brushes.Transparent;
-        reload = BrowserButton(KioskUi.VisitorIcon("BrowserReload", 30, 30), () => core?.Reload(), "Обновить");
+        var reloadIcon = KioskUi.VisitorIcon("BrowserReload", 30, 30);
+        reloadIcon.RenderTransformOrigin = new Point(0.5, 0.5);
+        reloadIcon.RenderTransform = reloadRotation;
+        reload = BrowserButton(reloadIcon, () => core?.Reload(), "Обновить");
         back.IsEnabled = forward.IsEnabled = reload.IsEnabled = false;
 
         var navigation = new StackPanel { Orientation = Orientation.Horizontal };
@@ -126,7 +132,7 @@ internal sealed class BrowserView : Grid, IDisposable
         keyboardPanel = new Viewbox { Child = new TouchKeyboard(SendKey, HideKeyboard) };
         keyboardPopup = Overlay(keyboardPanel);
 
-        viewport.SizeChanged += ViewportChanged;
+        LayoutUpdated += BrowserLayoutUpdated;
         owner.Activated += OwnerActivationChanged;
         owner.Deactivated += OwnerActivationChanged;
         scrollTimer.Tick += ReadScroll;
@@ -138,7 +144,7 @@ internal sealed class BrowserView : Grid, IDisposable
         loading = true;
         try
         {
-            var uri = await web.PrepareAsync(link.Url);
+            var uri = await web.PrepareAsync(link.Url, loadingMessage: "");
             if (uri == null || core is not { } session)
                 return;
 
@@ -146,10 +152,23 @@ internal sealed class BrowserView : Grid, IDisposable
             {
                 if (e.Cancel)
                     return;
+                if (activeNavigation == null)
+                {
+                    double angle = reloadRotation.Angle % 360;
+                    var spin = new DoubleAnimation(angle, angle + 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever };
+                    reloadRotation.BeginAnimation(RotateTransform.AngleProperty, spin);
+                }
+                activeNavigation = e.NavigationId;
                 HideKeyboard();
                 scrollThumb.Visibility = Visibility.Collapsed;
             };
-            session.NavigationCompleted += (_, _) => UpdateCaption();
+            session.NavigationCompleted += (_, e) =>
+            {
+                if (activeNavigation == e.NavigationId)
+                    FinishReloadAnimation();
+                UpdateCaption();
+            };
+            session.ProcessFailed += (_, _) => StopReloadAnimation();
             session.HistoryChanged += (_, _) => UpdateCaption();
             session.SourceChanged += (_, _) => UpdateCaption();
             session.DocumentTitleChanged += (_, _) => UpdateCaption();
@@ -173,6 +192,23 @@ internal sealed class BrowserView : Grid, IDisposable
             loading = false;
             PositionOverlays();
         }
+    }
+
+    private void FinishReloadAnimation()
+    {
+        activeNavigation = null;
+        double angle = reloadRotation.Angle % 360;
+        var finish = new DoubleAnimation(angle, 360, TimeSpan.FromSeconds((360 - angle) / 360))
+        {
+            FillBehavior = FillBehavior.Stop
+        };
+        reloadRotation.BeginAnimation(RotateTransform.AngleProperty, finish);
+    }
+
+    private void StopReloadAnimation()
+    {
+        activeNavigation = null;
+        reloadRotation.BeginAnimation(RotateTransform.AngleProperty, null);
     }
 
     private void UpdateCaption()
@@ -227,7 +263,7 @@ internal sealed class BrowserView : Grid, IDisposable
     // while leaving keyboard focus in the web document, including inside frames.
     private Popup Overlay(UIElement child) => new()
     {
-        PlacementTarget = viewport,
+        PlacementTarget = this,
         Placement = PlacementMode.Relative,
         AllowsTransparency = true,
         Focusable = false,
@@ -235,7 +271,7 @@ internal sealed class BrowserView : Grid, IDisposable
         Child = child
     };
 
-    private void ViewportChanged(object sender, SizeChangedEventArgs e) => PositionOverlays();
+    private void BrowserLayoutUpdated(object? sender, EventArgs e) => PositionOverlays();
 
     private void OwnerActivationChanged(object? sender, EventArgs e) => PositionOverlays();
 
@@ -247,16 +283,19 @@ internal sealed class BrowserView : Grid, IDisposable
         {
             double width = viewport.ActualWidth;
             double height = viewport.ActualHeight;
-            double controlsX = Math.Max(0, width - 71);
+            var origin = viewport.TranslatePoint(new Point(), this);
+            const double inset = 35;
+            const double controlsHeight = 64 * 2 + 9;
+            double controlsX = origin.X + Math.Max(0, width - 71);
             upPopup.HorizontalOffset = bottomControlsPopup.HorizontalOffset = controlsX;
-            upPopup.VerticalOffset = Math.Min(35, Math.Max(0, height - 197));
-            bottomControlsPopup.VerticalOffset = Math.Max(0, height - 172);
+            upPopup.VerticalOffset = origin.Y + Math.Min(inset, Math.Max(0, height - controlsHeight - 64 - inset));
+            bottomControlsPopup.VerticalOffset = origin.Y + Math.Max(0, height - controlsHeight - inset);
             double sideInset = Math.Min(82, width / 5);
             const double keyboardAspect = TouchKeyboard.DesignWidth / TouchKeyboard.DesignHeight;
-            keyboardPanel.Width = Math.Min(TouchKeyboard.DesignWidth, Math.Min(width - 2 * sideInset, height * 0.70 * keyboardAspect));
+            keyboardPanel.Width = Math.Min(TouchKeyboard.DesignWidth, Math.Min(Math.Max(0, width - 2 * sideInset), height * 0.70 * keyboardAspect));
             keyboardPanel.Height = keyboardPanel.Width / keyboardAspect;
-            keyboardPopup.HorizontalOffset = (width - keyboardPanel.Width) / 2;
-            keyboardPopup.VerticalOffset = Math.Max(0, height - keyboardPanel.Height);
+            keyboardPopup.HorizontalOffset = origin.X + (width - keyboardPanel.Width) / 2;
+            keyboardPopup.VerticalOffset = origin.Y + Math.Max(0, height - keyboardPanel.Height);
         }
         upPopup.IsOpen = bottomControlsPopup.IsOpen = visible;
         keyboardIcon.Source = keyboardVisible ? keyboardActiveImage : keyboardInactiveImage;
@@ -350,12 +389,13 @@ internal sealed class BrowserView : Grid, IDisposable
         if (disposed)
             return;
         disposed = true;
+        StopReloadAnimation();
         scrollTimer.Stop();
         upPopup.IsOpen = bottomControlsPopup.IsOpen = false;
         keyboardPopup.IsOpen = false;
         owner.Activated -= OwnerActivationChanged;
         owner.Deactivated -= OwnerActivationChanged;
-        viewport.SizeChanged -= ViewportChanged;
+        LayoutUpdated -= BrowserLayoutUpdated;
         web.Dispose();
     }
 }
