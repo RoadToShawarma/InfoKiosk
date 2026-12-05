@@ -112,11 +112,11 @@ public partial class MainWindow : Window
         var originalTheme = settings.Theme;
         var originalMenu = menu;
         AdministrationWindow dialog = editMenu
-            ? new EditorWindow(this, settings)
+            ? new EditorWindow(this, settings, PreviewEditor)
             : new SettingsWindow(this, settings, PreviewTheme);
         if (dialog.ShowDialog() != true)
         {
-            if (settings.Theme != originalTheme || menu != originalMenu)
+            if (editMenu || settings.Theme != originalTheme || menu != originalMenu)
             {
                 settings.Theme = originalTheme;
                 KioskUi.ApplyTheme(originalTheme);
@@ -129,6 +129,16 @@ public partial class MainWindow : Window
         KioskUi.ApplyTheme(settings.Theme);
         menu = null;
         ShowMenu();
+
+        void PreviewEditor(KioskSettings draft, int page, int link, int social)
+        {
+            bool empty = !draft.Pages.Any(p => p.Links.Count > 0) && !draft.ShowMap &&
+                         !(draft.ShowSocial && draft.Social.Count > 0);
+            Action? placeholder = empty ? () => { } : null;
+            Screen.Children.Clear();
+            Screen.Children.Add(new MenuView(draft, null, null, page, addElements: placeholder,
+                exit: placeholder, openSettings: placeholder, initialLink: link, initialSocial: social));
+        }
 
         void PreviewTheme(string theme)
         {

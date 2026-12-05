@@ -1,5 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -129,12 +131,19 @@ internal sealed class SettingsWindow : AdministrationWindow
         if (dialog.ShowDialog(this) != true)
             return;
         var imported = SettingsStore.Read(dialog.FileName);
+        if (Images(draft).Except(Images(imported)).Any() &&
+            !Confirm("Импорт настроек", "После сохранения будут удалены добавленные изображения, которых нет в импортируемых настройках. Продолжить импорт?", "Импортировать"))
+            return;
         imported.AdminPasswordHash = draft.AdminPasswordHash;
         draft = imported;
         previewTheme(draft.Theme);
         BuildForm();
         status.Text = "Настройки загружены. Нажмите «Сохранить», чтобы применить.";
     });
+
+    private static IEnumerable<string> Images(KioskSettings settings) =>
+        settings.Pages.SelectMany(page => page.Links).Concat(settings.Social).Select(link => link.Icon)
+            .Concat(settings.SocialIcons).Concat(settings.Backgrounds).Concat(new[] { settings.LogoImage }).OfType<string>();
 
     private void Export() => Attempt(() =>
     {
@@ -147,7 +156,7 @@ internal sealed class SettingsWindow : AdministrationWindow
             return;
         var exported = SettingsStore.Copy(draft);
         exported.AdminPasswordHash = null;
-        SettingsStore.Write(exported, dialog.FileName);
+        SettingsStore.Export(exported, dialog.FileName);
         status.Text = "Настройки и изображения экспортированы.";
     });
 
@@ -192,35 +201,7 @@ internal sealed class SettingsWindow : AdministrationWindow
 
     private void Reset()
     {
-        var dialog = new Window
-        {
-            Owner = this, Title = "Сброс настроек", Icon = Icon, FontFamily = FontFamily,
-            Width = Math.Min(440, ActualWidth), SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, WindowStyle = WindowStyle.None,
-            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, AllowsTransparency = true,
-            Background = System.Windows.Media.Brushes.Transparent
-        };
-        var content = new StackPanel();
-        content.Children.Add(KioskUi.Text(dialog.Title, 20));
-        var question = KioskUi.Text("Все настройки, страницы, кнопки, соцсети, карта и пароль администратора будут удалены. Сбросить настройки до заводских?");
-        question.TextWrapping = TextWrapping.Wrap;
-        question.Margin = new Thickness(0, 10, 0, 14);
-        content.Children.Add(question);
-        var cancel = KioskUi.CancelButton(dialog.Close);
-        cancel.IsCancel = true;
-        var confirm = KioskUi.Button(KioskIcons.CommandGlyph("Apply", 22), () => dialog.DialogResult = true,
-            "Сбросить", round: true);
-        KioskUi.Accent(confirm);
-        var actions = Row(cancel, confirm);
-        actions.HorizontalAlignment = HorizontalAlignment.Right;
-        content.Children.Add(actions);
-        var panel = KioskUi.Panel(content, new Thickness(22));
-        panel.CornerRadius = new CornerRadius(24);
-        panel.BorderThickness = new Thickness(1);
-        panel.SetResourceReference(Border.BorderBrushProperty, "Border");
-        dialog.Content = panel;
-        dialog.Loaded += (_, _) => cancel.Focus();
-        if (dialog.ShowDialog() != true)
+        if (!Confirm("Сброс настроек", "Все настройки, страницы, кнопки, соцсети, карта, пароль администратора и добавленные изображения будут удалены. Сбросить настройки до заводских?", "Сбросить"))
             return;
 
         Attempt(() =>

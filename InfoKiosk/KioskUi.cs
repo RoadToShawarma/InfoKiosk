@@ -108,21 +108,29 @@ internal static class KioskUi
         return border;
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, BitmapImage> decodedImages = new();
+
     public static ImageSource? DecodeImage(string? data)
     {
         if (string.IsNullOrEmpty(data))
             return null;
         try
         {
-            using var stream = new MemoryStream(Convert.FromBase64String(data));
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.StreamSource = stream;
-            image.DecodePixelWidth = 1920;
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.EndInit();
-            image.Freeze();
-            return image;
+            return decodedImages.GetValue(data!, encoded =>
+            {
+                using var stream = new MemoryStream(Convert.FromBase64String(encoded));
+                var frame = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                int width = Math.Min(1920, frame.PixelWidth);
+                stream.Position = 0;
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.StreamSource = stream;
+                image.DecodePixelWidth = width;
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.EndInit();
+                image.Freeze();
+                return image;
+            });
         }
         catch (Exception error) when (error is FormatException || error is IOException ||
                                      error is ArgumentException || error is InvalidOperationException ||

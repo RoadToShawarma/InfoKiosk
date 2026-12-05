@@ -18,7 +18,8 @@ internal sealed class MenuView : Grid
     private readonly KioskSettings settings;
     private readonly Action<KioskLink>? open;
     private readonly Action? addElements;
-    private readonly int? previewPage;
+    private int initialLink;
+    private int initialSocial;
     private readonly Border background = new() { IsHitTestVisible = false };
     private readonly Grid body = new() { Margin = new Thickness(24, 100, 24, 100) };
     private readonly StackPanel links = new()
@@ -32,15 +33,18 @@ internal sealed class MenuView : Grid
     private int pageSize = 1;
     private int socialBatch;
 
-    public MenuView(KioskSettings settings, Action<KioskLink>? open, Action? about, int? previewPage = null,
-        Action? addElements = null, Action? exit = null, Action? openMap = null, Action? openSettings = null)
+    public MenuView(KioskSettings settings, Action<KioskLink>? open, Action? about, int initialPage = 0,
+        Action? addElements = null, Action? exit = null, Action? openMap = null, Action? openSettings = null,
+        int initialLink = 0, int initialSocial = 0)
     {
         this.settings = settings;
         this.open = open;
-        this.previewPage = previewPage;
+        this.initialLink = initialLink;
+        this.initialSocial = initialSocial;
         this.addElements = addElements;
-        pageIndex = previewPage ?? 0;
+        pageIndex = initialPage;
 
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         SetResourceReference(BackgroundProperty, "Canvas");
         ClipToBounds = true;
         Children.Add(background);
@@ -53,7 +57,7 @@ internal sealed class MenuView : Grid
         var actions = new StackPanel
         {
             Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 40, 40, 0)
+            VerticalAlignment = VerticalAlignment.Top
         };
         if (openSettings != null && addElements != null)
         {
@@ -74,7 +78,32 @@ internal sealed class MenuView : Grid
             close.Margin = new Thickness(12, 0, 0, 0);
             actions.Children.Add(close);
         }
-        Children.Add(actions);
+        var header = new DockPanel
+        {
+            Margin = new Thickness(40, 40, 40, 0), VerticalAlignment = VerticalAlignment.Top,
+            LastChildFill = false
+        };
+        DockPanel.SetDock(actions, Dock.Right);
+        header.Children.Add(actions);
+        if (settings.ShowLogo && KioskUi.DecodeImage(settings.LogoImage) is { } image)
+        {
+            double scale = (105 + settings.LogoScale) / 100;
+            body.Margin = new Thickness(24, 40 + RoundButtonSize * scale, 24, 100);
+            var logo = new Border
+            {
+                MaxWidth = 200 * scale, Height = RoundButtonSize * scale, CornerRadius = new CornerRadius(16 * scale),
+                HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false,
+                Child = new Image { Source = image, Stretch = Stretch.Uniform }
+            };
+            if (settings.ShowLogoBackground)
+            {
+                logo.Background = Night ? NightSurface : Brushes.White;
+                logo.Padding = new Thickness(12 * scale, 6 * scale, 12 * scale, 6 * scale);
+                KioskUi.MenuShadow(logo);
+            }
+            header.Children.Add(logo);
+        }
+        Children.Add(header);
 
         if (settings.ShowMap || settings.ShowSocial && settings.Social.Count > 0)
             Children.Add(DrawExtras(openMap));
@@ -96,15 +125,31 @@ internal sealed class MenuView : Grid
         return button;
     }
 
-    private MenuPage Page => settings.Pages[pageIndex];
+    private MenuPage Page => settings.Pages[Math.Min(pageIndex, settings.Pages.Count - 1)];
     private int BatchCount => Math.Max(1, (Page.Links.Count + pageSize - 1) / pageSize);
 
     private void DrawPage()
     {
-        background.Background = Page.ShowBackground
-            ? new ImageBrush(KioskUi.DecodeImage(Page.BackgroundImage) ?? DefaultBackground.Value)
-                { Stretch = Stretch.UniformToFill }
-            : null;
+        background.Background = null;
+        if (settings.ShowBackground)
+        {
+            var image = settings.BackgroundIndex == 0 ? DefaultBackground.Value :
+                KioskUi.DecodeImage(settings.Backgrounds[settings.BackgroundIndex - 1]) ?? DefaultBackground.Value;
+            var brush = new ImageBrush(image) { Stretch = settings.BackgroundMode switch
+            {
+                "По размеру" => Stretch.Uniform,
+                "Растянуть" => Stretch.Fill,
+                "Замостить" => Stretch.Fill,
+                _ => Stretch.UniformToFill
+            } };
+            if (settings.BackgroundMode == "Замостить")
+            {
+                brush.TileMode = TileMode.Tile;
+                brush.ViewportUnits = BrushMappingMode.Absolute;
+                brush.Viewport = new Rect(0, 0, image.Width, image.Height);
+            }
+            background.Background = brush;
+        }
         FillLinks();
     }
 
@@ -113,11 +158,16 @@ internal sealed class MenuView : Grid
         if (body.ActualWidth <= 0 || body.ActualHeight <= 0)
             return;
 
-        bool hasOtherPages = previewPage == null && settings.Pages.Count > 1;
+        bool hasOtherPages = settings.Pages.Count > 1;
         double height = body.ActualHeight;
         int capacity = Capacity(height);
         bool needsNavigation = hasOtherPages || Page.Links.Count > capacity;
         pageSize = needsNavigation ? Capacity(height - NavigationHeight - Gap) : capacity;
+        if (initialLink > 0)
+        {
+            batchIndex = initialLink / pageSize;
+            initialLink = 0;
+        }
         batchIndex = Math.Min(batchIndex, BatchCount - 1);
         double linkHeight = Math.Min(LinkHeight, Math.Max(30, height - (needsNavigation ? NavigationHeight + Gap : 0)));
         links.Width = Math.Min(links.MaxWidth, body.ActualWidth);
@@ -236,11 +286,12 @@ internal sealed class MenuView : Grid
         string title = back ? "Назад" : "Далее";
         var face = new DockPanel { LastChildFill = true };
         var chevron = KioskUi.NavigationArrow(back, settings.UsesVisitorAccent);
+        chevron.RenderTransform = new TranslateTransform(back ? -2 : 2, 0);
         if (Night)
-            chevron.Stroke = Brushes.White;
+            chevron.Stroke = NightSurface;
         var arrow = new Border
         {
-            Background = Night ? NightSurface : Brushes.White, CornerRadius = new CornerRadius(25), Width = 50, Height = 50,
+            Background = Brushes.White, CornerRadius = new CornerRadius(25), Width = 50, Height = 50,
             Child = chevron
         };
         DockPanel.SetDock(arrow, back ? Dock.Left : Dock.Right);
@@ -301,6 +352,11 @@ internal sealed class MenuView : Grid
         bool hasBatches = settings.Social.Count > slots;
         int visible = hasBatches ? Math.Max(1, slots - 2) : slots;
         int batches = (settings.Social.Count + visible - 1) / visible;
+        if (initialSocial > 0 && width > 0)
+        {
+            socialBatch = initialSocial / visible;
+            initialSocial = 0;
+        }
         socialBatch = Math.Min(socialBatch, batches - 1);
         socials.Children.Clear();
 
@@ -357,7 +413,7 @@ internal sealed class MenuView : Grid
             FillLinks();
             return;
         }
-        if (previewPage != null || pageIndex + direction < 0 || pageIndex + direction >= settings.Pages.Count)
+        if (pageIndex + direction < 0 || pageIndex + direction >= settings.Pages.Count)
             return;
 
         pageIndex += direction;

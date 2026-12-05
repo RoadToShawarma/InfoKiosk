@@ -5,13 +5,14 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization.Json;
+using System.Security.Cryptography;
 using Microsoft.Win32;
 
 namespace InfoKiosk;
 
 public sealed class KioskSettings
 {
-    public int FormatVersion { get; set; } = 1;
+    public int FormatVersion { get; set; } = 2;
     public bool AutoStart { get; set; }
     public string? AdminPasswordHash { get; set; }
     public bool AllowOnlyListed { get; set; }
@@ -21,8 +22,17 @@ public sealed class KioskSettings
     public string Theme { get; set; } = BlueTheme;
     public string BrowserTitle { get; set; } = "Название";
     public bool ShowSocial { get; set; }
+    public bool ShowLogo { get; set; }
+    public bool ShowLogoBackground { get; set; }
+    public double LogoScale { get; set; } = 100;
+    public string? LogoImage { get; set; }
+    public bool ShowBackground { get; set; } = true;
+    public string BackgroundMode { get; set; } = "Заполнение";
+    public ObservableCollection<string> Backgrounds { get; set; } = new();
+    public ObservableCollection<string> SocialIcons { get; set; } = new();
+    public int BackgroundIndex { get; set; }
     public bool ShowMap { get; set; }
-    public string MapService { get; set; } = "Яндекс Карты";
+    public string? MapService => DetectMapService(MapUrl);
     public string MapUrl { get; set; } = "";
     public ObservableCollection<MenuPage> Pages { get; set; } = new() { new MenuPage() };
     public ObservableCollection<KioskLink> Social { get; set; } = new();
@@ -31,26 +41,56 @@ public sealed class KioskSettings
     public const string BlueTheme = "Синяя";
     public static readonly string[] Themes = { BlueTheme, "Светлая", ConiferTheme, "Ночная" };
     public static readonly string[] TitleModes = { "Название", "Адрес", "Название и адрес" };
-    public static readonly string[] MapServices = { "Яндекс Карты", "2ГИС" };
+    private static string? DetectMapService(string url)
+    {
+        if (SitePolicy.ConfiguredWebUri(url) is not { } uri)
+            return null;
+        var host = uri.IdnHost.TrimEnd('.');
+        bool Domain(string domain) => SitePolicy.Matches(host, domain);
+        if (Domain("2gis.ru") || Domain("2gis.com") || Domain("2gis.kz") || host == "2gis.link")
+            return "2ГИС";
+        if (Domain("yandex.ru") || Domain("yandex.com") || Domain("ya.ru") || Domain("yandex.com.tr") || Domain("yandex.kz"))
+            return "Яндекс Карты";
+        bool mapsPath = uri.AbsolutePath.Equals("/maps", StringComparison.OrdinalIgnoreCase) ||
+            uri.AbsolutePath.StartsWith("/maps/", StringComparison.OrdinalIgnoreCase);
+        if (host == "maps.app.goo.gl" || host == "goo.gl" && mapsPath ||
+            (Domain("google.com") || Domain("google.ru") || Domain("google.kz") || Domain("google.co.uk")) &&
+            (mapsPath || host.StartsWith("maps.", StringComparison.OrdinalIgnoreCase)))
+            return "Google Карты";
+        return null;
+    }
 
     internal bool UsesVisitorAccent => Theme is ConiferTheme or BlueTheme or "Светлая";
 
     public void Validate()
     {
-        if (FormatVersion != 1)
+        if (FormatVersion != 2)
             throw new InvalidDataException("Эта версия формата настроек не поддерживается.");
-        if (!Themes.Contains(Theme) || !TitleModes.Contains(BrowserTitle) || !MapServices.Contains(MapService))
-            throw new InvalidDataException("Проверьте тему, режим заголовка и сервис карт.");
+        if (!Themes.Contains(Theme) || !TitleModes.Contains(BrowserTitle))
+            throw new InvalidDataException("Проверьте тему и режим заголовка.");
         if (!AdminPassword.IsValid(AdminPasswordHash))
             throw new InvalidDataException("Данные пароля администратора повреждены.");
         if (Pages == null || Pages.Count == 0 || Social == null)
             throw new InvalidDataException("Нужна хотя бы одна страница меню и список соцсетей.");
-        if (ShowMap || !string.IsNullOrWhiteSpace(MapUrl))
+        if ((ShowMap || !string.IsNullOrWhiteSpace(MapUrl)) && MapService == null)
+            throw new InvalidDataException("Введите ссылку на организацию в 2ГИС, Яндекс Картах или Google Картах.");
+        if (!(LogoScale >= 25 && LogoScale <= 250))
+            throw new InvalidDataException("Укажите масштаб логотипа от 25 до 250 %.");
+        ValidateImage(LogoImage);
+        foreach (var icon in SocialIcons)
         {
-            var map = SitePolicy.ConfiguredWebUri(MapUrl);
-            var domains = MapService == "2ГИС" ? new[] { "2gis.ru", "2gis.com" } : new[] { "yandex.ru", "yandex.com", "ya.ru", "yandex.com.tr" };
-            if (map == null || !domains.Any(domain => SitePolicy.Matches(map.IdnHost, domain)))
-                throw new InvalidDataException($"Введите действительную ссылку сервиса «{MapService}».");
+            if (string.IsNullOrEmpty(icon))
+                throw new InvalidDataException("Изображение значка отсутствует.");
+            ValidateImage(icon);
+        }
+        if (Backgrounds == null || BackgroundIndex < 0 || BackgroundIndex > Backgrounds.Count ||
+            !MenuPage.BackgroundModes.Contains(BackgroundMode))
+            throw new InvalidDataException("Проверьте выбранное изображение и режим отображения фона.");
+        foreach (var image in Backgrounds)
+        {
+            if (string.IsNullOrEmpty(image))
+                throw new InvalidDataException("Изображение фона отсутствует.");
+            ValidateImage(image);
         }
         foreach (var page in Pages)
         {
@@ -58,7 +98,6 @@ public sealed class KioskSettings
                 !MenuPage.FontStyles.Contains(page.FontStyle) || page.FontSize < 14 || page.FontSize > 42 ||
                 double.IsNaN(page.FontSize))
                 throw new InvalidDataException("Укажите название страницы, начертание и размер шрифта от 14 до 42.");
-            ValidateImage(page.BackgroundImage);
             ValidateLinks(page.Links);
         }
         ValidateLinks(Social);
@@ -100,6 +139,8 @@ public sealed class MenuPage : INotifyPropertyChanged
     }
     public bool ShowBackground { get; set; } = true;
     public string? BackgroundImage { get; set; }
+    public string BackgroundMode { get; set; } = "Заполнение";
+    public static readonly string[] BackgroundModes = { "Заполнение", "По размеру", "Растянуть", "Замостить" };
     public double FontSize { get; set; } = 24;
     public string FontStyle { get; set; } = "Полужирный";
     public ObservableCollection<KioskLink> Links { get; set; } = new();
@@ -198,19 +239,62 @@ internal static class SettingsStore
     public static readonly string DataDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InfoKiosk");
 
-    private static readonly string SettingsPath = Path.Combine(DataDirectory, "settings.json");
+    internal static readonly string ProgramDirectory = GetProgramDirectory();
+    private static readonly string SettingsPath = Path.Combine(ProgramDirectory, "settings.json");
     private static readonly DataContractJsonSerializer Serializer = new(typeof(KioskSettings));
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    public static KioskSettings Load() => File.Exists(SettingsPath) ? Read(SettingsPath) : new KioskSettings();
+    private static string GetProgramDirectory()
+    {
+        var directory = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+        return directory.Name.Equals("Data", StringComparison.OrdinalIgnoreCase) && directory.Parent != null &&
+            File.Exists(Path.Combine(directory.Parent.FullName, "InfoKiosk.exe"))
+            ? directory.Parent.FullName : directory.FullName;
+    }
+
+    public static KioskSettings Load()
+    {
+        if (File.Exists(SettingsPath))
+            return Read(SettingsPath);
+        var oldPath = Path.Combine(DataDirectory, "settings.json");
+        return File.Exists(oldPath) ? Read(oldPath) : new KioskSettings();
+    }
 
     public static KioskSettings Read(string path)
     {
         using var stream = File.OpenRead(path);
         var settings = (KioskSettings?)Serializer.ReadObject(stream)
             ?? throw new InvalidDataException("Файл настроек пуст.");
+        if (settings.FormatVersion == 1 && settings.Pages?.FirstOrDefault() is { } first)
+        {
+            settings.ShowBackground = first.ShowBackground;
+            settings.BackgroundMode = first.BackgroundMode;
+            settings.Backgrounds = new ObservableCollection<string>(
+                settings.Pages.Select(page => page.BackgroundImage).OfType<string>().Where(image => image.Length > 0).Distinct());
+            settings.BackgroundIndex = string.IsNullOrEmpty(first.BackgroundImage) ? 0 : 1;
+            foreach (var page in settings.Pages)
+                page.BackgroundImage = null;
+            settings.FormatVersion = 2;
+        }
+        if (settings.FormatVersion == 2)
+        {
+            settings.SocialIcons ??= new ObservableCollection<string>();
+            KioskAssets.ReadImages(settings, Path.GetDirectoryName(Path.GetFullPath(path))!);
+            foreach (var icon in settings.Social.Select(link => link.Icon).OfType<string>())
+                if (!string.IsNullOrEmpty(icon) && !settings.SocialIcons.Contains(icon))
+                    settings.SocialIcons.Add(icon);
+        }
         settings.Validate();
         return settings;
+    }
+
+    public static byte[] Fingerprint(KioskSettings settings)
+    {
+        using var hash = SHA256.Create();
+        using var stream = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write);
+        Serializer.WriteObject(stream, settings);
+        stream.FlushFinalBlock();
+        return hash.Hash!;
     }
 
     public static KioskSettings Copy(KioskSettings settings)
@@ -224,7 +308,15 @@ internal static class SettingsStore
     public static void Save(KioskSettings settings)
     {
         settings.Validate();
-        Directory.CreateDirectory(DataDirectory);
+        using var mutex = new System.Threading.Mutex(false, "InfoKiosk.PortableSettings");
+        try { mutex.WaitOne(); }
+        catch (System.Threading.AbandonedMutexException) { }
+        try { SaveLocked(settings); }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    private static void SaveLocked(KioskSettings settings)
+    {
         using var registry = Registry.CurrentUser.CreateSubKey(RunKey);
         var previousValue = registry.GetValue("InfoKiosk");
         var previousKind = previousValue == null ? RegistryValueKind.String : registry.GetValueKind("InfoKiosk");
@@ -238,25 +330,36 @@ internal static class SettingsStore
             registry.DeleteValue("InfoKiosk", false);
         }
 
+        var assets = new KioskAssets(ProgramDirectory);
         try
         {
-            Write(settings, SettingsPath);
+            NormalizeUrls(settings);
+            var stored = Copy(settings);
+            assets.StoreImages(stored);
+            WriteFile(stored, SettingsPath);
         }
         catch
         {
+            assets.Rollback();
             if (previousValue == null)
                 registry.DeleteValue("InfoKiosk", false);
             else
                 registry.SetValue("InfoKiosk", previousValue, previousKind);
             throw;
         }
+        assets.RemoveUnused();
     }
 
-    public static void Write(KioskSettings settings, string path)
+    public static void Export(KioskSettings settings, string path)
     {
-        settings.MapUrl = WithWebScheme(settings.MapUrl);
-        foreach (var link in settings.Pages.SelectMany(page => page.Links).Concat(settings.Social))
-            link.Url = WithWebScheme(link.Url);
+        if (string.Equals(Path.GetFullPath(path), SettingsPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Для экспорта выберите файл, отличный от рабочих настроек киоска.");
+        WriteFile(settings, path);
+    }
+
+    private static void WriteFile(KioskSettings settings, string path)
+    {
+        NormalizeUrls(settings);
 
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, Guid.NewGuid().ToString("N") + ".tmp");
@@ -275,6 +378,13 @@ internal static class SettingsStore
             if (File.Exists(temporary))
                 File.Delete(temporary);
         }
+    }
+
+    private static void NormalizeUrls(KioskSettings settings)
+    {
+        settings.MapUrl = WithWebScheme(settings.MapUrl);
+        foreach (var link in settings.Pages.SelectMany(page => page.Links).Concat(settings.Social))
+            link.Url = WithWebScheme(link.Url);
     }
 
     private static string WithWebScheme(string url) =>

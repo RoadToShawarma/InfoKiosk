@@ -55,7 +55,7 @@ internal abstract class AdministrationWindow : Window
             while (source != null && source != surface)
             {
                 if (source is ButtonBase or TextBoxBase or PasswordBox or ListBox or ComboBox or
-                    TabItem or ScrollBar or Thumb or Label { Target: not null })
+                    TabItem or ScrollBar or Thumb or Slider or Label { Target: not null })
                     return;
                 source = source is System.Windows.Media.Visual
                     ? System.Windows.Media.VisualTreeHelper.GetParent(source)
@@ -74,6 +74,39 @@ internal abstract class AdministrationWindow : Window
         SettingsStore.Save(draft);
         DialogResult = true;
     });
+
+    protected bool Confirm(string title, string message, string confirmLabel)
+    {
+        var dialog = new Window
+        {
+            Owner = this, Title = title, Icon = Icon, FontFamily = FontFamily,
+            Width = Math.Min(440, ActualWidth), SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, AllowsTransparency = true,
+            Background = System.Windows.Media.Brushes.Transparent
+        };
+        var content = new StackPanel();
+        content.Children.Add(KioskUi.Text(dialog.Title, 20));
+        var question = KioskUi.Text(message);
+        question.TextWrapping = TextWrapping.Wrap;
+        question.Margin = new Thickness(0, 10, 0, 14);
+        content.Children.Add(question);
+        var cancel = KioskUi.CancelButton(dialog.Close);
+        cancel.IsCancel = true;
+        var confirm = KioskUi.Button(KioskIcons.CommandGlyph("Apply", 22), () => dialog.DialogResult = true,
+            confirmLabel, round: true);
+        KioskUi.Accent(confirm);
+        var actions = Row(cancel, confirm);
+        actions.HorizontalAlignment = HorizontalAlignment.Right;
+        content.Children.Add(actions);
+        var panel = KioskUi.Panel(content, new Thickness(22));
+        panel.CornerRadius = new CornerRadius(24);
+        panel.BorderThickness = new Thickness(1);
+        panel.SetResourceReference(Border.BorderBrushProperty, "Border");
+        dialog.Content = panel;
+        dialog.Loaded += (_, _) => cancel.Focus();
+        return dialog.ShowDialog() == true;
+    }
 
     protected void Attempt(Action action)
     {
@@ -147,5 +180,6 @@ internal abstract class AdministrationWindow : Window
         new() { ItemsSource = items, DisplayMemberPath = "Title", Height = height };
 
     protected static Binding Edit(object source, string property) =>
-        new(property) { Source = source, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged };
+        new(property) { Source = source, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged,
+            NotifyOnSourceUpdated = true };
 }
