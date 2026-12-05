@@ -57,14 +57,14 @@ internal sealed class MenuView : Grid
         };
         if (openSettings != null && addElements != null)
         {
-            AddAction(KioskIcons.Gear, openSettings, "Параметры");
-            AddAction(KioskIcons.Document, addElements, "Редактор");
+            AddAction(KioskIcons.Cross(26, plus: true, fill: Night ? Brushes.White : null), addElements, "Редактор");
+            AddAction(KioskIcons.ActionIcon(KioskIcons.Gear, 30), openSettings, "Параметры");
         }
         actions.Children.Add(info);
 
-        void AddAction(string symbol, Action action, string title)
+        void AddAction(FrameworkElement icon, Action action, string title)
         {
-            var button = RoundButton(KioskIcons.ActionIcon(symbol, 30), action, title);
+            var button = RoundButton(icon, action, title);
             button.Margin = new Thickness(0, 0, 12, 0);
             actions.Children.Add(button);
         }
@@ -340,7 +340,7 @@ internal sealed class MenuView : Grid
     private Button RoundButton(object face, Action clicked, string title)
     {
         var button = MenuButton(face, clicked, title);
-        if (settings.Theme == "Светлая")
+        if (settings.UsesVisitorAccent)
             button.SetResourceReference(Control.ForegroundProperty, "Accent");
         button.Width = button.Height = RoundButtonSize;
         button.CornerRadius = new CornerRadius(RoundButtonSize / 2);

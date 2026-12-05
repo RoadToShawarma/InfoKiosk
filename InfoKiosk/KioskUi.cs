@@ -81,6 +81,13 @@ internal static class KioskUi
         }
     }
 
+    public static Button CancelButton(Action cancel)
+    {
+        var button = Button(KioskIcons.CommandGlyph("BrowserClose", 22), cancel, "Отмена", round: true);
+        button.SetResourceReference(Control.ForegroundProperty, "CancelInk");
+        return button;
+    }
+
     public static void Accent(Button button)
     {
         button.SetResourceReference(Control.BackgroundProperty, "Accent");
@@ -128,7 +135,7 @@ internal static class KioskUi
     internal static string[] ThemeColors(string theme) =>
         theme switch
         {
-            KioskSettings.BlueTheme => new[] { "#EAF2FF", "#FFFFFF", "#8EAEDB", "#13294A", "#435D80", VisitorBlueColor, "#0B1424" },
+            KioskSettings.BlueTheme => new[] { "#EAF2FF", "#FFFFFF", "#8EAEDB", "#13294A", "#435D80", VisitorBlueColor, "#FFFFFF" },
             "Светлая" => new[] { "#E7ECE6", "#FAFCF7", "#8DACA1", "#193832", "#425C52", "#285A48", "#FFFFFF" },
             "Ночная" => new[] { "#131828", "#222B41", "#53627F", "#F2F4FD", "#BFCBE3", "#C7D8FF", "#182548" },
             _ => new[] { "#102C32", "#193D44", "#407076", "#F6F7EC", "#BCDBD6", "#226634", "#FFFFFF" }
@@ -147,6 +154,7 @@ internal static class KioskUi
     {
         var colors = ThemeColors(theme);
         Application.Current.Resources["ApplyInk"] = ApplyInk(theme);
+        Application.Current.Resources["CancelInk"] = BrushFrom(colors[theme == KioskSettings.BlueTheme ? 5 : 3]);
         var keys = new[] { "Canvas", "Panel", "Border", "Ink", "Muted", "Accent", "AccentInk" };
         for (int i = 0; i < keys.Length; i++)
         {

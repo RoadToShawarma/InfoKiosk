@@ -18,8 +18,8 @@ public sealed class KioskSettings
     public bool IncludeLinkSites { get; set; } = true;
     public string AllowList { get; set; } = "";
     public string BlockList { get; set; } = "";
-    public string Theme { get; set; } = ConiferTheme;
-    public string BrowserTitle { get; set; } = "Название и адрес";
+    public string Theme { get; set; } = BlueTheme;
+    public string BrowserTitle { get; set; } = "Название";
     public bool ShowSocial { get; set; }
     public bool ShowMap { get; set; }
     public string MapService { get; set; } = "Яндекс Карты";
@@ -29,8 +29,8 @@ public sealed class KioskSettings
 
     public const string ConiferTheme = "Хвойная";
     public const string BlueTheme = "Синяя";
-    public static readonly string[] Themes = { ConiferTheme, "Светлая", "Ночная", BlueTheme };
-    public static readonly string[] TitleModes = { "Название", "Название и адрес", "Адрес" };
+    public static readonly string[] Themes = { BlueTheme, "Светлая", ConiferTheme, "Ночная" };
+    public static readonly string[] TitleModes = { "Название", "Адрес", "Название и адрес" };
     public static readonly string[] MapServices = { "Яндекс Карты", "2ГИС" };
 
     internal bool UsesVisitorAccent => Theme is ConiferTheme or BlueTheme or "Светлая";

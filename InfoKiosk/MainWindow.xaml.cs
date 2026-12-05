@@ -92,7 +92,7 @@ public partial class MainWindow : Window
 
     private async void OpenMap()
     {
-        var map = new MapView(settings, ShowMenu);
+        var map = new MapView(this, settings, ShowMenu);
         ShowWebView(map);
         await map.OpenAsync(settings.MapUrl);
     }

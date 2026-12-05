@@ -2,6 +2,7 @@ using System;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace InfoKiosk;
 
@@ -81,22 +82,44 @@ internal sealed class PasswordDialog : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         FontFamily = owner.FontFamily;
-        SetResourceReference(BackgroundProperty, "Panel");
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = System.Windows.Media.Brushes.Transparent;
 
         var layout = new StackPanel { Margin = new Thickness(18) };
+        var heading = KioskUi.Text(title, 20);
+        heading.Margin = new Thickness(0, 0, 0, 10);
+        layout.Children.Add(heading);
         var repeated = new PasswordBox { MinHeight = 32 };
         var error = KioskUi.Text("", 14, "Muted");
         error.TextWrapping = TextWrapping.Wrap;
+        Button? toggle = null;
+        bool showPassword = false;
+        if (repeatPassword)
+        {
+            const string eye = "F0 M0,8 Q10,-6 20,8 Q10,22 0,8 Z M3,8 Q10,-1 17,8 Q10,17 3,8 Z M13,8 A3,3 0 1 1 7,8 A3,3 0 1 1 13,8 Z";
+            toggle = KioskUi.Button(KioskIcons.ActionIcon(eye, 20), label: "Показать пароль");
+            toggle.MinHeight = 32;
+            toggle.Padding = new Thickness(8, 0, 8, 0);
+            toggle.Margin = new Thickness(4, 0, 0, 0);
+            toggle.Click += (_, _) =>
+            {
+                showPassword = !showPassword;
+                string action = showPassword ? "Скрыть пароль" : "Показать пароль";
+                toggle.ToolTip = action;
+                System.Windows.Automation.AutomationProperties.SetName(toggle, action);
+            };
+        }
         AddField(repeatPassword ? "Новый пароль" : "Пароль администратора", password);
         if (repeatPassword)
             AddField("Повторите пароль", repeated);
 
         layout.Children.Add(error);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var cancel = KioskUi.Button("Отмена", Close);
+        var cancel = repeatPassword ? KioskUi.CancelButton(Close) : KioskUi.Button("Отмена", Close);
         cancel.IsCancel = true;
         actions.Children.Add(cancel);
-        var ok = KioskUi.Button(repeatPassword ? "Применить" : "Продолжить", () =>
+        void Submit()
         {
             string entered = password.Password;
             string? message = string.IsNullOrWhiteSpace(entered) ? "Введите пароль." :
@@ -106,14 +129,47 @@ internal sealed class PasswordDialog : Window
             else
             {
                 error.Text = message;
-                password.Focus();
+                if (password.IsVisible)
+                    password.Focus();
             }
-        });
+        }
+        var ok = repeatPassword
+            ? KioskUi.Button(KioskIcons.CommandGlyph("Apply", 22), Submit, "Применить", round: true)
+            : KioskUi.Button("Продолжить", Submit);
         ok.IsDefault = true;
         KioskUi.Accent(ok);
         actions.Children.Add(ok);
-        layout.Children.Add(actions);
-        Content = layout;
+        var footer = new DockPanel();
+        if (repeatPassword)
+        {
+            var input = InputLanguageManager.Current;
+            var language = KioskUi.Text("", 14, "Muted");
+            void RefreshLanguage() => language.Text = input.CurrentInputLanguage.TwoLetterISOLanguageName.ToUpperInvariant();
+            void Changed(object sender, InputLanguageEventArgs e) => RefreshLanguage();
+            Loaded += (_, _) =>
+            {
+                RefreshLanguage();
+                input.InputLanguageChanged += Changed;
+            };
+            Closed += (_, _) => input.InputLanguageChanged -= Changed;
+            var frame = KioskUi.Panel(language, new Thickness(8, 0, 8, 0));
+            frame.MinHeight = 32;
+            frame.CornerRadius = new CornerRadius(12);
+            frame.BorderThickness = new Thickness(1);
+            frame.SetResourceReference(Border.BorderBrushProperty, "Border");
+            frame.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(frame, Dock.Left);
+            footer.Children.Add(frame);
+        }
+        footer.Children.Add(actions);
+        layout.Children.Add(footer);
+        var panel = KioskUi.Panel(layout, new Thickness(0));
+        panel.CornerRadius = new CornerRadius(24);
+        panel.BorderThickness = new Thickness(1);
+        panel.SetResourceReference(Border.BorderBrushProperty, "Border");
+        panel.BorderThickness = new Thickness(1);
+        panel.SetResourceReference(Border.BorderBrushProperty, "Border");
+        Content = panel;
         Loaded += (_, _) => password.Focus();
 
         void AddField(string label, PasswordBox field)
@@ -124,8 +180,42 @@ internal sealed class PasswordDialog : Window
             };
             caption.SetResourceReference(Control.ForegroundProperty, "Ink");
             layout.Children.Add(caption);
-            field.Margin = new Thickness(0, 0, 0, 8);
-            layout.Children.Add(field);
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var editors = new Grid();
+            editors.Children.Add(field);
+            if (toggle != null)
+            {
+                var visible = new TextBox { Visibility = Visibility.Collapsed, IsUndoEnabled = false };
+                editors.Children.Add(visible);
+                visible.TextChanged += (_, _) =>
+                {
+                    if (visible.Visibility == Visibility.Visible)
+                        field.Password = visible.Text;
+                };
+                toggle.Click += (_, _) =>
+                {
+                    if (showPassword)
+                        visible.Text = field.Password;
+                    field.Visibility = showPassword ? Visibility.Collapsed : Visibility.Visible;
+                    visible.Visibility = showPassword ? Visibility.Visible : Visibility.Collapsed;
+                    caption.Target = showPassword ? visible : field;
+                    if (!showPassword)
+                        visible.Clear();
+                    if (field == password)
+                    {
+                        caption.Target.Focus();
+                        if (showPassword)
+                            visible.CaretIndex = visible.Text.Length;
+                    }
+                };
+                if (field == password)
+                {
+                    DockPanel.SetDock(toggle, Dock.Right);
+                    row.Children.Add(toggle);
+                }
+            }
+            row.Children.Add(editors);
+            layout.Children.Add(row);
         }
     }
 }

@@ -11,13 +11,13 @@
 | Modern-x86 | Windows 10 22H2 x86 | .NET Desktop Runtime 10 x86 и WebView2 Evergreen Runtime |
 | Modern-x64 | Windows 10 22H2 / Windows 11 x64 | .NET Desktop Runtime 10 x64 и WebView2 Evergreen Runtime |
 
-Для Legacy используйте [WebView2 Runtime 109.0.1518.140 из каталога Microsoft](https://www.catalog.update.microsoft.com/Search.aspx?q=Microsoft+Edge-WebView2+Runtime+109.0.1518.140) и [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48). Выберите пакет WebView2 своей разрядности. Если у вас есть распакованный **Fixed Version Runtime 109** нужной разрядности, положите его в каталог `WebView2Runtime` рядом с приложением так, чтобы внутри него находился `msedgewebview2.exe`. Приложение сначала проверит этот каталог, затем установленный Runtime.
+Для Legacy используйте [WebView2 Runtime 109.0.1518.140 из каталога Microsoft](https://www.catalog.update.microsoft.com/Search.aspx?q=Microsoft+Edge-WebView2+Runtime+109.0.1518.140) и [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48). Выберите пакет WebView2 своей разрядности. Если у вас есть распакованный **Fixed Version Runtime 109** нужной разрядности, положите его в каталог `Data\WebView2Runtime` так, чтобы внутри него находился `msedgewebview2.exe`. Приложение сначала проверит этот каталог, затем установленный Runtime.
 
 На чистой Windows 7 SP1 для установки компонентов с подписью SHA-2 могут понадобиться обновления [KB4490628](https://www.catalog.update.microsoft.com/Search.aspx?q=KB4490628) и [KB4474419](https://www.catalog.update.microsoft.com/Search.aspx?q=KB4474419). Их можно установить из Microsoft Update Catalog.
 
 Для Modern скачайте [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section) и [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0). Evergreen обновляется через Microsoft Edge Update.
 
-Скопируйте **всю** папку нужной сборки в постоянный каталог киоска и запустите `InfoKiosk.exe` под учётной записью киоска.
+Скопируйте **всю** папку нужной сборки в постоянный каталог киоска и запустите `InfoKiosk.exe` из её корня под учётной записью киоска. Этот файл запускает основное приложение из папки `Data`, где также находятся библиотеки и другие файлы сборки.
 
 ## Настройка
 
@@ -36,4 +36,4 @@
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Publish-InfoKiosk.ps1
 ```
 
-Четыре папки для установки появятся в `artifacts`.
+Четыре папки для установки и их ZIP-архивы появятся в `artifacts`.

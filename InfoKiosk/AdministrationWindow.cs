@@ -19,6 +19,10 @@ internal abstract class AdministrationWindow : Window
     protected AdministrationWindow(Window owner, KioskSettings current, string title)
     {
         Owner = owner;
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/InfoKiosk;component/AdministrationScrollBar.xaml", UriKind.Relative)
+        });
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Width = Math.Min(960, owner.ActualWidth);
         Height = Math.Min(720, owner.ActualHeight);
@@ -31,7 +35,7 @@ internal abstract class AdministrationWindow : Window
         var save = KioskUi.Button(KioskIcons.CommandGlyph("Apply", 22), Save, "Сохранить", round: true);
         KioskUi.Accent(save);
         save.SetResourceReference(ForegroundProperty, "ApplyInk");
-        var actions = Row(KioskUi.Button(KioskIcons.CommandGlyph("BrowserClose", 22), Close, "Отмена", round: true), save);
+        var actions = Row(KioskUi.CancelButton(Close), save);
         DockPanel.SetDock(actions, Dock.Right);
         footer.Children.Add(actions);
         status.TextWrapping = TextWrapping.Wrap;
@@ -45,6 +49,24 @@ internal abstract class AdministrationWindow : Window
         var surface = new Border { CornerRadius = new CornerRadius(32), Child = Layout };
         surface.SetResourceReference(Border.BackgroundProperty, "Canvas");
         Content = surface;
+        surface.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            var source = e.OriginalSource as DependencyObject;
+            while (source != null && source != surface)
+            {
+                if (source is ButtonBase or TextBoxBase or PasswordBox or ListBox or ComboBox or
+                    TabItem or ScrollBar or Thumb or Label { Target: not null })
+                    return;
+                source = source is System.Windows.Media.Visual
+                    ? System.Windows.Media.VisualTreeHelper.GetParent(source)
+                    : LogicalTreeHelper.GetParent(source);
+            }
+            if (source == surface)
+            {
+                e.Handled = true;
+                DragMove();
+            }
+        };
     }
 
     private void Save() => Attempt(() =>

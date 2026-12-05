@@ -39,10 +39,10 @@ internal sealed class SettingsWindow : AdministrationWindow
         }
         var general = Section("Общие");
         general.Children.Add(Check("Запускать при входе в Windows", draft, nameof(draft.AutoStart)));
-        general.Children.Add(Field("Цветовая схема", ThemePicker()));
+        general.Children.Add(ThemePicker());
         general.Children.Add(PasswordEditor());
         var browser = Section("Браузер");
-        browser.Children.Add(Field("Заголовок браузера", BrowserTitlePicker()));
+        browser.Children.Add(Field("Выводить в заголовке браузера:", BrowserTitlePicker()));
         var restrict = Check("Разрешать переходы только на сайты из белого списка", draft, nameof(draft.AllowOnlyListed));
         browser.Children.Add(restrict);
         var include = Check("Добавить в белый список сайты из созданных ссылок", draft, nameof(draft.IncludeLinkSites));
@@ -57,7 +57,16 @@ internal sealed class SettingsWindow : AdministrationWindow
             Margin = new Thickness(0, 8, 0, 0)
         });
         var files = Section("Управление настройками");
-        files.Children.Add(new WrapPanel { Children = { KioskUi.Button("Импорт", Import), KioskUi.Button("Экспорт", Export), KioskUi.Button("Сбросить до заводских настроек", Reset) } });
+        files.Children.Add(new WrapPanel
+        {
+            Margin = new Thickness(0, 8, 0, 0),
+            Children =
+            {
+                KioskUi.Button("Импорт настроек", Import),
+                KioskUi.Button("Экспорт настроек", Export),
+                KioskUi.Button("Сбросить до заводских настроек", Reset)
+            }
+        });
     }
 
     private FrameworkElement BrowserTitlePicker()
@@ -65,7 +74,8 @@ internal sealed class SettingsWindow : AdministrationWindow
         var row = new WrapPanel();
         foreach (var mode in KioskSettings.TitleModes)
         {
-            var option = new RadioButton { Content = mode, IsChecked = draft.BrowserTitle == mode };
+            string label = mode switch { "Название" => "Только название", "Адрес" => "Только адрес", _ => mode };
+            var option = new RadioButton { Content = label, IsChecked = draft.BrowserTitle == mode };
             option.Checked += (_, _) => draft.BrowserTitle = mode;
             row.Children.Add(option);
         }
@@ -75,16 +85,30 @@ internal sealed class SettingsWindow : AdministrationWindow
     private FrameworkElement ThemePicker()
     {
         var row = new WrapPanel();
-        var selected = KioskUi.Text(draft.Theme);
+        static string Name(string theme) => theme switch
+        {
+            KioskSettings.ConiferTheme => "Хвойная (тёмная)",
+            "Светлая" => "Хвойная (светлая)",
+            _ => theme
+        };
+        static string Caption(string theme) => $"Цветовая схема: {Name(theme)}";
+        var selected = KioskUi.Text(Caption(draft.Theme));
+        selected.Margin = new Thickness(0, 0, 0, 4);
         foreach (var theme in KioskSettings.Themes)
         {
             var colors = KioskUi.ThemeColors(theme);
-            var button = KioskUi.Button("", label: theme);
+            var button = KioskUi.Button("", label: Name(theme));
             button.Width = button.Height = 44;
             button.MinHeight = 0;
             button.Padding = new Thickness(0);
-            button.Background = KioskUi.BrushFrom(colors[5]);
-            button.Foreground = KioskUi.ApplyInk(theme);
+            button.Background = KioskUi.BrushFrom(theme switch
+            {
+                KioskSettings.ConiferTheme => "#164E38",
+                "Светлая" => "#FFFFFF",
+                "Ночная" => "#222B41",
+                _ => colors[5]
+            });
+            button.Foreground = theme == "Светлая" ? KioskUi.BrushFrom(colors[5]) : System.Windows.Media.Brushes.White;
             button.Content = theme == draft.Theme ? KioskIcons.CommandGlyph("Apply", 22) : null;
             button.Click += (_, _) =>
             {
@@ -92,11 +116,11 @@ internal sealed class SettingsWindow : AdministrationWindow
                 previewTheme(theme);
                 foreach (Button choice in row.Children)
                     choice.Content = choice == button ? KioskIcons.CommandGlyph("Apply", 22) : null;
-                selected.Text = theme;
+                selected.Text = Caption(theme);
             };
             row.Children.Add(button);
         }
-        return Row(row, selected);
+        return new StackPanel { Margin = new Thickness(0, 6, 0, 3), Children = { selected, row } };
     }
 
     private void Import() => Attempt(() =>
@@ -168,10 +192,35 @@ internal sealed class SettingsWindow : AdministrationWindow
 
     private void Reset()
     {
-        var answer = MessageBox.Show(this,
-            "Все настройки, страницы, кнопки, соцсети, карта и пароль администратора будут удалены. Сбросить настройки до заводских?",
-            "Сброс настроек", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes)
+        var dialog = new Window
+        {
+            Owner = this, Title = "Сброс настроек", Icon = Icon, FontFamily = FontFamily,
+            Width = Math.Min(440, ActualWidth), SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, AllowsTransparency = true,
+            Background = System.Windows.Media.Brushes.Transparent
+        };
+        var content = new StackPanel();
+        content.Children.Add(KioskUi.Text(dialog.Title, 20));
+        var question = KioskUi.Text("Все настройки, страницы, кнопки, соцсети, карта и пароль администратора будут удалены. Сбросить настройки до заводских?");
+        question.TextWrapping = TextWrapping.Wrap;
+        question.Margin = new Thickness(0, 10, 0, 14);
+        content.Children.Add(question);
+        var cancel = KioskUi.CancelButton(dialog.Close);
+        cancel.IsCancel = true;
+        var confirm = KioskUi.Button(KioskIcons.CommandGlyph("Apply", 22), () => dialog.DialogResult = true,
+            "Сбросить", round: true);
+        KioskUi.Accent(confirm);
+        var actions = Row(cancel, confirm);
+        actions.HorizontalAlignment = HorizontalAlignment.Right;
+        content.Children.Add(actions);
+        var panel = KioskUi.Panel(content, new Thickness(22));
+        panel.CornerRadius = new CornerRadius(24);
+        panel.BorderThickness = new Thickness(1);
+        panel.SetResourceReference(Border.BorderBrushProperty, "Border");
+        dialog.Content = panel;
+        dialog.Loaded += (_, _) => cancel.Focus();
+        if (dialog.ShowDialog() != true)
             return;
 
         Attempt(() =>
