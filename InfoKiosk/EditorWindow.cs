@@ -18,8 +18,6 @@ internal sealed partial class EditorWindow : AdministrationWindow
     private ListBox? pageLinks;
     private int socialIndex;
     private int pageIndex;
-    private static readonly string[] SystemFonts = Fonts.SystemFontFamilies
-        .Select(font => font.Source).Distinct().OrderBy(name => name).ToArray();
 
     public EditorWindow(Window owner, KioskSettings current, Action<KioskSettings, int, int, int> preview)
         : base(owner, current, "Редактор")
@@ -119,7 +117,7 @@ internal sealed partial class EditorWindow : AdministrationWindow
                     draft.Pages.RemoveAt(index);
                     Select(selected > index ? selected - 1 : Math.Min(selected, draft.Pages.Count - 1));
                 }, $"Удалить страницу {index + 1}", round: true);
-                remove.IsEnabled = draft.Pages.Count > 1;
+                remove.Visibility = draft.Pages.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
                 pages.AddItem(tile, remove);
             }
             pages.Children.Add(GalleryButton(KioskIcons.AddGlyph(26), "Добавить страницу", () =>
@@ -150,8 +148,13 @@ internal sealed partial class EditorWindow : AdministrationWindow
 
     private FrameworkElement FontEditor(MenuPage page)
     {
-        var family = Choice(page, nameof(page.FontFamily), SystemFonts);
-        family.MinWidth = 0;
+        var family = new ComboBox
+        {
+            ItemsSource = MenuPage.FontFamilies, SelectedValuePath = "Key",
+            ItemTemplate = (DataTemplate)FindResource("FontFamilyItem"), MinHeight = 32
+        };
+        TextSearch.SetTextPath(family, "Key");
+        family.SetBinding(Selector.SelectedValueProperty, Edit(page, nameof(page.FontFamily)));
         var size = Choice(page, nameof(page.FontSize),
             new double[] { 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 42 }.Append(page.FontSize).Distinct().OrderBy(value => value));
         size.MinWidth = 68;

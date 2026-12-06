@@ -158,7 +158,8 @@ internal static class KioskUi
             Source = new Uri("/InfoKiosk;component/SettingsControls.xaml", UriKind.Relative)
         });
 
-    internal static Brush MenuTextBrush(string theme) => theme == "Ночная" ? Brushes.White : VisitorInk;
+    internal static Brush MenuTextBrush(string theme) =>
+        theme == "Ночная" ? Brushes.White : BrushFrom(ThemeColors(theme)[5]);
 
     public static void ApplyTheme(string theme)
     {

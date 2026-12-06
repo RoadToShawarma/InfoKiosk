@@ -188,7 +188,8 @@ internal sealed class MenuView : Grid
             badge.Children.Add(KioskIcons.Cross(badge.Width * 0.38, plus: true, fill: Night ? NightSurface : Brushes.White));
             links.Children.Add(LinkFaceButton(badge, new TextBlock
             {
-                Text = "Добавить элементы", FontSize = Math.Min(22, linkHeight / 1.55)
+                Text = "Добавить элементы", FontSize = Math.Min(22, linkHeight / 1.55),
+                FontFamily = MenuPage.FontFamilies[MenuPage.DefaultFontFamily]
             }, addElements, linkHeight));
         }
         else if (Page.Links.Count == 0)
@@ -197,6 +198,7 @@ internal sealed class MenuView : Grid
             empty.Height = linkHeight;
             empty.CornerRadius = new CornerRadius(linkHeight / 2);
             empty.FontSize = 22;
+            empty.FontFamily = MenuPage.FontFamilies[MenuPage.DefaultFontFamily];
             empty.IsHitTestVisible = empty.Focusable = false;
             KioskUi.MenuShadow(empty);
             links.Children.Add(empty);
@@ -234,7 +236,7 @@ internal sealed class MenuView : Grid
 
         var label = new TextBlock
         {
-            FontFamily = new FontFamily(Page.FontFamily), Text = link.Title, FontSize = Math.Min(Page.FontSize, height / 1.55),
+            FontFamily = MenuPage.FontFamilies[Page.FontFamily], Text = link.Title, FontSize = Math.Min(Page.FontSize, height / 1.55),
             TextDecorations = Page.Underline ? TextDecorations.Underline : null,
             FontWeight = Page.FontStyle.Contains("Полужирный") ? FontWeights.Bold : FontWeights.Normal,
             FontStyle = Page.FontStyle.IndexOf("курсив", StringComparison.OrdinalIgnoreCase) >= 0 ? FontStyles.Italic : FontStyles.Normal

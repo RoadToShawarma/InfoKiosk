@@ -22,8 +22,7 @@ internal sealed class BrowserView : Grid, IDisposable
     private readonly Border scrollTrack = new() { Width = 10 };
     private readonly Border scrollThumb = new() { Width = 6, CornerRadius = new CornerRadius(3) };
     private readonly Canvas scrollIndicator = new() { IsHitTestVisible = false };
-    private readonly TextBlock caption = KioskUi.Text("Браузер", 16);
-    private readonly TextBlock address = KioskUi.Text("", 15);
+    private readonly TextBlock caption = KioskUi.Text("Браузер", 23);
     private readonly TextBlock status = KioskUi.Text("", 14);
     private readonly Popup upPopup;
     private readonly Popup bottomControlsPopup;
@@ -75,18 +74,10 @@ internal sealed class BrowserView : Grid, IDisposable
         DockPanel.SetDock(home, Dock.Right);
         chrome.Children.Add(home);
 
-        var titles = new Grid { VerticalAlignment = VerticalAlignment.Center };
-        titles.ColumnDefinitions.Add(new ColumnDefinition());
-        titles.ColumnDefinitions.Add(new ColumnDefinition());
-        caption.TextTrimming = address.TextTrimming = TextTrimming.CharacterEllipsis;
-        caption.Foreground = address.Foreground = KioskUi.VisitorInk;
-        caption.TextAlignment = address.TextAlignment = TextAlignment.Center;
-        address.Visibility = Visibility.Collapsed;
-        SetColumnSpan(caption, 2);
-        SetColumn(address, 1);
-        address.Margin = new Thickness(12, 0, 0, 0);
-        titles.Children.Add(caption);
-        titles.Children.Add(address);
+        var titles = new CaptionViewport { Child = caption, ClipToBounds = true };
+        caption.FontFamily = MenuPage.FontFamilies[MenuPage.DefaultFontFamily];
+        caption.Foreground = KioskUi.VisitorInk;
+        caption.TextAlignment = TextAlignment.Center;
         chrome.Children.Add(new Border
         {
             Background = KioskUi.BrowserSurface, CornerRadius = new CornerRadius(20),
@@ -140,11 +131,11 @@ internal sealed class BrowserView : Grid, IDisposable
 
     public async Task OpenAsync(KioskLink link)
     {
-        caption.Text = link.Title;
+        SetCaption(link.Title, link.Url);
         loading = true;
         try
         {
-            var uri = await web.PrepareAsync(link.Url, loadingMessage: "");
+            var uri = await web.PrepareAsync(link.Url);
             if (uri == null || core is not { } session)
                 return;
 
@@ -215,22 +206,45 @@ internal sealed class BrowserView : Grid, IDisposable
     {
         if (core == null || disposed)
             return;
-        string uri = core.Source;
-        string title = core.DocumentTitle;
-        bool hasAddress = SitePolicy.WebUri(uri) != null;
-        caption.Text = titleMode == "Адрес" && hasAddress ? uri :
-            !string.IsNullOrWhiteSpace(title) ? title : "Браузер";
-        caption.ToolTip = caption.Text;
-        address.Text = "·  " + uri;
-        address.ToolTip = uri;
-        address.Visibility = titleMode == "Название и адрес" && hasAddress ? Visibility.Visible : Visibility.Collapsed;
-        bool showBoth = address.Visibility == Visibility.Visible;
-        SetColumnSpan(caption, showBoth ? 1 : 2);
-        caption.TextAlignment = showBoth ? TextAlignment.Right : TextAlignment.Center;
-        address.TextAlignment = TextAlignment.Left;
-        caption.FontSize = showBoth ? 16 : 23;
+        SetCaption(core.DocumentTitle, SitePolicy.WebUri(core.Source) == null ? "" : core.Source);
         back.IsEnabled = core.CanGoBack;
         forward.IsEnabled = core.CanGoForward;
+    }
+
+    private void SetCaption(string title, string url)
+    {
+        bool hasTitle = !string.IsNullOrWhiteSpace(title);
+        string name = hasTitle ? title : "Браузер";
+        caption.Text = titleMode switch
+        {
+            "Адрес" when url.Length > 0 => url,
+            "Название и адрес" when url.Length > 0 => $"{name}  ·  {url}",
+            _ => name
+        };
+        caption.FontFamily = MenuPage.FontFamilies[hasTitle || caption.Text != name ? "RotondaC" : MenuPage.DefaultFontFamily];
+        caption.ToolTip = caption.Text;
+    }
+
+    private sealed class CaptionViewport : Decorator
+    {
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            Child.Measure(new Size(double.PositiveInfinity, availableSize.Height));
+            return new Size(0, Child.DesiredSize.Height);
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            var text = (TextBlock)Child;
+            double width = finalSize.Width;
+            text.Foreground = width > 0 && text.DesiredSize.Width > width
+                ? new LinearGradientBrush(((SolidColorBrush)KioskUi.VisitorInk).Color, Colors.White,
+                    new Point(Math.Max(0, width - 48), 0), new Point(width, 0))
+                    { MappingMode = BrushMappingMode.Absolute }
+                : KioskUi.VisitorInk;
+            text.Arrange(new Rect(0, 0, Math.Max(width, text.DesiredSize.Width), finalSize.Height));
+            return finalSize;
+        }
     }
 
     private void SetStatus(string message)

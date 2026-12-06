@@ -142,14 +142,34 @@ public sealed class MenuPage : INotifyPropertyChanged
     public string? BackgroundImage { get; set; }
     public string BackgroundMode { get; set; } = "Заполнение";
     public static readonly string[] BackgroundModes = { "Заполнение", "По размеру", "Растянуть", "Замостить" };
-    public string FontFamily { get; set; } = "Segoe UI";
-    public string FontColor { get; set; } = ThemeFontColor;
+    public const string DefaultFontFamily = "Comfortaaa";
+    public string FontFamily { get; set; } = DefaultFontFamily;
+    internal static readonly System.Collections.Generic.Dictionary<string, System.Windows.Media.FontFamily> FontFamilies = new()
+    {
+        ["Golos Text"] = BundledFont("Golos Text"),
+        ["Calibri"] = new("Calibri"),
+        ["Inter"] = BundledFont("Inter"),
+        ["Arial"] = new("Arial"),
+        [DefaultFontFamily] = BundledFont("Comfortaa"),
+        ["RotondaC"] = BundledFont("RotondaC")
+    };
+
+    private static System.Windows.Media.FontFamily BundledFont(string family) =>
+        new(new Uri("pack://application:,,,/"), $"./InfoKiosk;component/Fonts/#{family}");
+
+    public string FontColor { get; set; } = "Чёрный";
     public const string ThemeFontColor = "Цвет темы";
     public static readonly System.Collections.Generic.Dictionary<string, System.Windows.Media.Brush?> FontColors = new()
     {
-        [ThemeFontColor] = null, ["Чёрный"] = System.Windows.Media.Brushes.Black,
-        ["Белый"] = System.Windows.Media.Brushes.White, ["Красный"] = System.Windows.Media.Brushes.Red,
-        ["Синий"] = System.Windows.Media.Brushes.Blue, ["Зелёный"] = System.Windows.Media.Brushes.Green
+        [ThemeFontColor] = null,
+        ["Чёрный"] = KioskUi.BrushFrom("#0f0f0f"),
+        ["Тёмно-синий"] = KioskUi.BrushFrom("#222b41"),
+        ["Хвойный"] = KioskUi.BrushFrom("#193d44"),
+        ["Зелёный"] = KioskUi.BrushFrom("#226634"),
+        ["Синий"] = KioskUi.VisitorBlue,
+        ["Красный"] = KioskUi.BrushFrom("#7e1313"),
+        ["Коричневый"] = KioskUi.BrushFrom("#3e322c"),
+        ["Белый"] = System.Windows.Media.Brushes.White
     };
     public double FontSize { get; set; } = 24;
     public bool Underline { get; set; }
@@ -296,6 +316,9 @@ internal static class SettingsStore
                     settings.SocialIcons.Add(icon);
         }
         settings.Validate();
+        foreach (var page in settings.Pages!)
+            if (!MenuPage.FontFamilies.ContainsKey(page.FontFamily))
+                page.FontFamily = MenuPage.DefaultFontFamily;
         return settings;
     }
 
