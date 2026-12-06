@@ -47,7 +47,11 @@ internal sealed class KioskWebView : IDisposable
         var environment = await CoreWebView2Environment.CreateAsync(runtimeDirectory, profile);
         if (disposed)
             return null;
-        await Element.EnsureCoreWebView2Async(environment);
+        var options = environment.CreateCoreWebView2ControllerOptions();
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        options.ProfileName = "Visitor-" + process.Id;
+        options.IsInPrivateModeEnabled = true;
+        await Element.EnsureCoreWebView2Async(environment, options);
         if (disposed)
             return null;
 
@@ -90,9 +94,14 @@ internal sealed class KioskWebView : IDisposable
     public void ShowStartupError(Exception error)
     {
         Element.Visibility = Visibility.Hidden;
-        string dependency = BuildInfo.Flavor == "Legacy"
-            ? "Установите WebView2 Runtime 109 для этой сборки." : "Установите WebView2 Evergreen Runtime.";
-        setStatus($"Не удалось запустить браузер. {dependency} {error.Message}");
+        if (error is WebView2RuntimeNotFoundException)
+        {
+            setStatus(BuildInfo.Flavor == "Legacy"
+                ? "Для запуска браузера установите WebView2 Runtime 109."
+                : "Для запуска браузера установите WebView2 Evergreen Runtime.");
+            return;
+        }
+        setStatus($"Не удалось открыть страницу. {error.Message}");
     }
 
     public async Task<string> RunScriptAsync(string script)

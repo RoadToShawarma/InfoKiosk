@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -34,6 +35,13 @@ internal static class KioskUi
 
     public static BitmapImage VisitorImage(string path) =>
         new(new Uri("pack://application:,,,/InfoKiosk;component/" + path, UriKind.Absolute));
+
+    private static readonly Lazy<ImageSource>[] builtInBackgrounds = Enumerable.Range(1, KioskSettings.BuiltInBackgroundCount)
+        .Select(number => new Lazy<ImageSource>(() => VisitorImage($"Assets/Backgrounds/Background_{number:00}.jpg"))).ToArray();
+
+    public static ImageSource BackgroundImage(KioskSettings settings, int index) =>
+        index <= 0 ? builtInBackgrounds[-index].Value :
+        DecodeImage(settings.Backgrounds[index - 1]) ?? builtInBackgrounds[0].Value;
 
     public static Path NavigationArrow(bool back, bool useAccent)
     {

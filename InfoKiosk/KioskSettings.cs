@@ -30,6 +30,8 @@ public sealed class KioskSettings
     public string BackgroundMode { get; set; } = "Заполнение";
     public ObservableCollection<string> Backgrounds { get; set; } = new();
     public ObservableCollection<string> SocialIcons { get; set; } = new();
+    // Built-in backgrounds use 0, -1, ...; saved user backgrounds keep their one-based indices.
+    internal const int BuiltInBackgroundCount = 2;
     public int BackgroundIndex { get; set; }
     public bool ShowMap { get; set; }
     public string? MapService => DetectMapService(MapUrl);
@@ -46,16 +48,23 @@ public sealed class KioskSettings
         if (SitePolicy.ConfiguredWebUri(url) is not { } uri)
             return null;
         var host = uri.IdnHost.TrimEnd('.');
-        bool Domain(string domain) => SitePolicy.Matches(host, domain);
-        if (Domain("2gis.ru") || Domain("2gis.com") || Domain("2gis.kz") || host == "2gis.link")
+        var path = uri.AbsolutePath.Trim('/');
+        var segments = path.Split('/');
+        bool Domain(string domain) => host == domain || host == "www." + domain;
+        bool MapsPath() => segments[0].Equals("maps", StringComparison.OrdinalIgnoreCase);
+        bool ShortLink(string domain) => host == domain && path.Length > 0;
+        bool hasMapObject = segments.Take(segments.Length - 1).Any(segment =>
+            segment is "firm" or "geo" or "search" or "route" or "directions");
+        if (((Domain("2gis.ru") || Domain("2gis.com") || Domain("2gis.kz")) && hasMapObject) ||
+            ShortLink("2gis.link") || ShortLink("go.2gis.com"))
             return "2ГИС";
-        if (Domain("yandex.ru") || Domain("yandex.com") || Domain("ya.ru") || Domain("yandex.com.tr") || Domain("yandex.kz"))
+        if ((MapsPath() && (Domain("yandex.ru") || Domain("yandex.com") || Domain("ya.ru") ||
+                Domain("yandex.com.tr") || Domain("yandex.kz"))) ||
+            (host == "yandex.ru" && segments.Length >= 3 && segments[0] == "navi" && segments[1] == "org"))
             return "Яндекс Карты";
-        bool mapsPath = uri.AbsolutePath.Equals("/maps", StringComparison.OrdinalIgnoreCase) ||
-            uri.AbsolutePath.StartsWith("/maps/", StringComparison.OrdinalIgnoreCase);
-        if (host == "maps.app.goo.gl" || host == "goo.gl" && mapsPath ||
-            (Domain("google.com") || Domain("google.ru") || Domain("google.kz") || Domain("google.co.uk")) &&
-            (mapsPath || host.StartsWith("maps.", StringComparison.OrdinalIgnoreCase)))
+        if (ShortLink("maps.app.goo.gl") || host == "goo.gl" && MapsPath() && segments.Length > 1 ||
+            new[] { "google.com", "google.ru", "google.kz", "google.co.uk" }.Any(domain =>
+                Domain(domain) && MapsPath() || host == "maps." + domain))
             return "Google Карты";
         return null;
     }
@@ -72,7 +81,7 @@ public sealed class KioskSettings
             throw new InvalidDataException("Данные пароля администратора повреждены.");
         if (Pages == null || Pages.Count == 0 || Social == null)
             throw new InvalidDataException("Нужна хотя бы одна страница меню и список соцсетей.");
-        if ((ShowMap || !string.IsNullOrWhiteSpace(MapUrl)) && MapService == null)
+        if (ShowMap && MapService == null)
             throw new InvalidDataException("Введите ссылку на организацию в 2ГИС, Яндекс Картах или Google Картах.");
         if (!(LogoScale >= 25 && LogoScale <= 250))
             throw new InvalidDataException("Укажите масштаб логотипа от 25 до 250 %.");
@@ -83,7 +92,7 @@ public sealed class KioskSettings
                 throw new InvalidDataException("Изображение значка отсутствует.");
             ValidateImage(icon);
         }
-        if (Backgrounds == null || BackgroundIndex < 0 || BackgroundIndex > Backgrounds.Count ||
+        if (Backgrounds == null || BackgroundIndex <= -BuiltInBackgroundCount || BackgroundIndex > Backgrounds.Count ||
             !MenuPage.BackgroundModes.Contains(BackgroundMode))
             throw new InvalidDataException("Проверьте выбранное изображение и режим отображения фона.");
         foreach (var image in Backgrounds)
@@ -144,7 +153,7 @@ public sealed class MenuPage : INotifyPropertyChanged
     public string? BackgroundImage { get; set; }
     public string BackgroundMode { get; set; } = "Заполнение";
     public static readonly string[] BackgroundModes = { "Заполнение", "По размеру", "Растянуть", "Замостить" };
-    public const string DefaultFontFamily = "Comfortaaa";
+    public const string DefaultFontFamily = "Comfortaa";
     public string FontFamily { get; set; } = DefaultFontFamily;
     internal static readonly System.Collections.Generic.Dictionary<string, System.Windows.Media.FontFamily> FontFamilies = new()
     {
@@ -159,7 +168,7 @@ public sealed class MenuPage : INotifyPropertyChanged
     private static System.Windows.Media.FontFamily BundledFont(string family) =>
         new(new Uri("pack://application:,,,/"), $"./InfoKiosk;component/Fonts/#{family}");
 
-    public string FontColor { get; set; } = "Чёрный";
+    public string FontColor { get; set; } = ThemeFontColor;
     public const string ThemeFontColor = "Цвет темы";
     public static readonly System.Collections.Generic.Dictionary<string, System.Windows.Media.Brush?> FontColors = new()
     {
@@ -289,12 +298,12 @@ internal static class SettingsStore
     public static KioskSettings Load()
     {
         if (File.Exists(SettingsPath))
-            return Read(SettingsPath);
+            return Read(SettingsPath, loadingInstalledSettings: true);
         var oldPath = Path.Combine(DataDirectory, "settings.json");
-        return File.Exists(oldPath) ? Read(oldPath) : new KioskSettings();
+        return File.Exists(oldPath) ? Read(oldPath, loadingInstalledSettings: true) : new KioskSettings();
     }
 
-    public static KioskSettings Read(string path)
+    public static KioskSettings Read(string path, bool loadingInstalledSettings = false)
     {
         using var stream = File.OpenRead(path);
         var settings = (KioskSettings?)Serializer.ReadObject(stream)
@@ -318,6 +327,9 @@ internal static class SettingsStore
                 if (!string.IsNullOrEmpty(icon) && !settings.SocialIcons.Contains(icon))
                     settings.SocialIcons.Add(icon);
         }
+        // Older versions accepted non-map URLs. Keep the menu available for correction.
+        if (loadingInstalledSettings && settings.MapService == null)
+            settings.ShowMap = false;
         settings.Validate();
         foreach (var page in settings.Pages!)
             if (!MenuPage.FontFamilies.ContainsKey(page.FontFamily))

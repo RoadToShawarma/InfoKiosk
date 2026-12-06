@@ -47,7 +47,7 @@ internal sealed class SettingsWindow : AdministrationWindow
         browser.Children.Add(Field("Выводить в заголовке браузера:", BrowserTitlePicker()));
         var restrict = Check("Разрешать переходы только на сайты из белого списка", draft, nameof(draft.AllowOnlyListed));
         browser.Children.Add(restrict);
-        var include = Check("Добавить в белый список сайты из созданных ссылок", draft, nameof(draft.IncludeLinkSites));
+        var include = Check("Автоматически разрешать сайты из меню и соцсетей", draft, nameof(draft.IncludeLinkSites));
         include.SetBinding(IsEnabledProperty, new Binding("IsChecked") { Source = restrict });
         browser.Children.Add(include);
         browser.Children.Add(Field("Белый список · по одному домену на строку", Input(draft, nameof(draft.AllowList), true)));

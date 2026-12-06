@@ -13,7 +13,6 @@ internal sealed class MenuView : Grid
     private const double NavigationHeight = 60;
     private const double RoundButtonSize = 60;
     private const double SocialGap = 20d / 1.5;
-    private static readonly Lazy<ImageSource> DefaultBackground = new(() => KioskUi.VisitorImage("Assets/MenuBackground.jpg"));
 
     private readonly KioskSettings settings;
     private readonly Action<KioskLink>? open;
@@ -87,7 +86,7 @@ internal sealed class MenuView : Grid
         header.Children.Add(actions);
         if (settings.ShowLogo && KioskUi.DecodeImage(settings.LogoImage) is { } image)
         {
-            double scale = (105 + settings.LogoScale) / 100;
+            double scale = settings.LogoScale / 25;
             body.Margin = new Thickness(24, 40 + RoundButtonSize * scale, 24, 100);
             var logo = new Border
             {
@@ -133,8 +132,7 @@ internal sealed class MenuView : Grid
         background.Background = null;
         if (settings.ShowBackground)
         {
-            var image = settings.BackgroundIndex == 0 ? DefaultBackground.Value :
-                KioskUi.DecodeImage(settings.Backgrounds[settings.BackgroundIndex - 1]) ?? DefaultBackground.Value;
+            var image = KioskUi.BackgroundImage(settings, settings.BackgroundIndex);
             var brush = new ImageBrush(image) { Stretch = settings.BackgroundMode switch
             {
                 "По размеру" => Stretch.Uniform,

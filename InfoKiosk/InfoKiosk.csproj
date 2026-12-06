@@ -26,7 +26,7 @@
         <Resource Include="..\files\icon.ico" Link="Assets\icon.ico" />
         <EmbeddedResource Include="BrowserPage.js" />
         <Resource Include="..\files\Fonts\*.ttf;..\files\Fonts\*.otf" Link="Fonts\%(Filename)%(Extension)" />
-        <Resource Include="..\files\Elements\Background.jpg" Link="Assets\MenuBackground.jpg" />
+        <Resource Include="..\files\Backgrounds\Background_*.jpg" Link="Assets\Backgrounds\%(Filename)%(Extension)" />
         <Resource Include="Assets\*.png" />
         <Resource Include="AboutGlyph.png" />
     </ItemGroup>

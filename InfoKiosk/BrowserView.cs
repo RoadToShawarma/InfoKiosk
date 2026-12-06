@@ -71,6 +71,7 @@ internal sealed class BrowserView : Grid, IDisposable
         chrome.Children.Add(navigation);
 
         var home = BrowserButton(KioskUi.VisitorIcon("BrowserClose", 33, 33), close, "Закрыть браузер и вернуться в меню");
+        Loaded += (_, _) => home.Focus();
         DockPanel.SetDock(home, Dock.Right);
         chrome.Children.Add(home);
 
@@ -256,8 +257,6 @@ internal sealed class BrowserView : Grid, IDisposable
     private static VisitorButton BrowserButton(Image icon, Action click, string name)
     {
         var button = KioskUi.VisitorButton(icon, click, name);
-        button.Focusable = false;
-        button.IsTabStop = false;
         button.Width = 57;
         button.Height = 57;
         button.CornerRadius = new CornerRadius(28.5);
@@ -267,6 +266,8 @@ internal sealed class BrowserView : Grid, IDisposable
     private static Button SiteButton(Image icon, Action click, string name)
     {
         var button = BrowserButton(icon, click, name);
+        button.Focusable = false;
+        button.IsTabStop = false;
         button.Width = button.Height = 64;
         button.CornerRadius = new CornerRadius(32);
         button.Background = Brushes.Transparent;

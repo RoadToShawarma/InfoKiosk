@@ -191,7 +191,7 @@ internal sealed partial class EditorWindow : AdministrationWindow
         };
         TextSearch.SetTextPath(color, "Name");
         color.SetBinding(Selector.SelectedValueProperty, Edit(page, nameof(page.FontColor)));
-        return Columns((Field("Начертание шрифта", family), new GridLength(1, GridUnitType.Star)),
+        return Columns((Field("Шрифт", family), new GridLength(1, GridUnitType.Star)),
             (Field("Размер шрифта", size), GridLength.Auto), (bold, GridLength.Auto), (italic, GridLength.Auto),
             (underline, GridLength.Auto), (Field("Цвет", color), GridLength.Auto));
 
@@ -296,30 +296,30 @@ internal sealed partial class EditorWindow : AdministrationWindow
         void Refresh()
         {
             tiles.Children.Clear();
-            for (int i = 0; i <= draft.Backgrounds.Count; i++)
+            var builtIns = Enumerable.Range(0, KioskSettings.BuiltInBackgroundCount).Select(i => -i);
+            foreach (int index in builtIns.Concat(Enumerable.Range(1, draft.Backgrounds.Count)))
             {
-                int index = i;
                 var tile = new Grid { Width = 84, Height = 84, Margin = new Thickness(0, 0, 8, 8) };
-                var source = i == 0 ? KioskUi.VisitorImage("Assets/MenuBackground.jpg") : KioskUi.DecodeImage(draft.Backgrounds[i - 1]);
+                var source = KioskUi.BackgroundImage(draft, index);
                 var thumbnail = new Border
                 {
                     Width = 76, Height = 76, CornerRadius = new CornerRadius(10),
                     Background = new System.Windows.Media.ImageBrush(source) { Stretch = System.Windows.Media.Stretch.UniformToFill },
-                    BorderThickness = new Thickness(i == draft.BackgroundIndex ? 4 : 1)
+                    BorderThickness = new Thickness(index == draft.BackgroundIndex ? 4 : 1)
                 };
-                thumbnail.SetResourceReference(Border.BorderBrushProperty, i == draft.BackgroundIndex ? "Accent" : "Border");
+                thumbnail.SetResourceReference(Border.BorderBrushProperty, index == draft.BackgroundIndex ? "Accent" : "Border");
                 var select = KioskUi.Button(thumbnail, () =>
                 {
                     draft.BackgroundIndex = index;
                     Refresh();
                     QueuePreview();
-                }, i == 0 ? "Стандартный фон" : $"Фон {i}");
+                }, index <= 0 ? $"Стандартный фон {1 - index}" : $"Фон {index}");
                 select.Padding = new Thickness(0);
                 select.Margin = new Thickness(0);
                 tile.Children.Add(select);
-                if (i > 0)
+                if (index > 0)
                 {
-                    tile.Children.Add(RemoveButton($"Удалить фон {i}", () =>
+                    tile.Children.Add(RemoveButton($"Удалить фон {index}", () =>
                     {
                         if (!ConfirmGraphics("Удалить выбранный фон из галереи?"))
                             return;
