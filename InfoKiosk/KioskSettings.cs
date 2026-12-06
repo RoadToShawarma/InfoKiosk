@@ -111,6 +111,8 @@ public sealed class KioskSettings
         {
             if (link == null || string.IsNullOrWhiteSpace(link.Title) || SitePolicy.ConfiguredWebUri(link.Url) == null)
                 throw new InvalidDataException("Для каждой кнопки и соцсети укажите название и адрес сайта, например example.org.");
+            if (!(link.IconScale >= 25 && link.IconScale <= 250))
+                throw new InvalidDataException("Укажите масштаб значка от 25 до 250 %.");
             ValidateImage(link.Icon);
             if (link.BuiltInIcon != null && !KioskIcons.Presets.Any(icon => icon.Id == link.BuiltInIcon))
                 throw new InvalidDataException("Выберите значок из предложенных.");
@@ -195,6 +197,7 @@ public sealed class KioskLink : INotifyPropertyChanged
     }
     public string Url { get; set; } = "";
     public string? Icon { get; set; }
+    public double IconScale { get; set; } = 100;
     public string? BuiltInIcon { get; set; }
 }
 

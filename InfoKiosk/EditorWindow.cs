@@ -67,16 +67,26 @@ internal sealed partial class EditorWindow : AdministrationWindow
         logo.Children.Add(Check("Показывать логотип", draft, nameof(draft.ShowLogo)));
         logo.Children.Add(ImageEditor("Изображение логотипа", () => draft.LogoImage, data => draft.LogoImage = data));
         logo.Children.Add(Check("Фон под логотипом", draft, nameof(draft.ShowLogoBackground)));
-        var scale = new Slider { Minimum = 25, Maximum = 250, TickFrequency = 5, IsSnapToTickEnabled = true,
-            SmallChange = 5, LargeChange = 25, Width = 260, IsMoveToPointEnabled = true };
-        scale.SetBinding(RangeBase.ValueProperty, Edit(draft, nameof(draft.LogoScale)));
-        var percent = KioskUi.Text("");
-        percent.Margin = new Thickness(10, 0, 0, 0);
-        percent.SetBinding(TextBlock.TextProperty, new Binding("Value") { Source = scale, StringFormat = "{0:0} %" });
-        logo.Children.Add(Field("Масштаб логотипа", Row(scale, percent)));
+        logo.Children.Add(ScaleField("Масштаб логотипа", ScaleSlider(draft, nameof(draft.LogoScale))));
         AddTab("Логотип", logo);
         AddTab("Фон", background);
         tabs.SelectedIndex = 0;
+    }
+
+    private static Slider ScaleSlider(object source, string property)
+    {
+        var scale = new Slider { Minimum = 25, Maximum = 250, TickFrequency = 5, IsSnapToTickEnabled = true,
+            SmallChange = 5, LargeChange = 25, Width = 260, IsMoveToPointEnabled = true };
+        scale.SetBinding(RangeBase.ValueProperty, Edit(source, property));
+        return scale;
+    }
+
+    private static FrameworkElement ScaleField(string label, Slider scale)
+    {
+        var percent = KioskUi.Text("");
+        percent.Margin = new Thickness(10, 0, 0, 0);
+        percent.SetBinding(TextBlock.TextProperty, new Binding("Value") { Source = scale, StringFormat = "{0:0} %" });
+        return Field(label, Row(scale, percent));
     }
 
     private void AddTab(string title, UIElement content) =>
@@ -272,7 +282,9 @@ internal sealed partial class EditorWindow : AdministrationWindow
             url.Margin = new Thickness(0, 6, 0, 3);
             fields.Children.Add(Columns((Field("Надпись на кнопке", Input(link, nameof(link.Title))), new GridLength(1, GridUnitType.Star)),
                 (url, new GridLength(2, GridUnitType.Star))));
-            fields.Children.Add(ImageEditor("Иконка", () => link.Icon, data => link.Icon = data, round: true));
+            var scale = ScaleSlider(link, nameof(link.IconScale));
+            fields.Children.Add(ImageEditor("Иконка", () => link.Icon, data => link.Icon = data, scale));
+            fields.Children.Add(ScaleField("Масштаб значка", scale));
         }
     }
     private FrameworkElement BackgroundGallery()
@@ -337,13 +349,15 @@ internal sealed partial class EditorWindow : AdministrationWindow
         }
     }
 
-    private FrameworkElement ImageEditor(string label, Func<string?> read, Action<string?> write, bool round = false)
+    private FrameworkElement ImageEditor(string label, Func<string?> read, Action<string?> write, Slider? scale = null)
     {
-        var image = new Image { Width = 56, Height = round ? 56 : 44, Source = KioskUi.DecodeImage(read()) };
+        var image = new Image { Width = 56, Height = scale != null ? 56 : 44, Source = KioskUi.DecodeImage(read()) };
+        var transform = new ScaleTransform();
         var preview = new Grid();
-        if (round)
+        if (scale != null)
         {
-            image.Stretch = Stretch.UniformToFill;
+            transform.ScaleX = transform.ScaleY = scale.Value / 100;
+            scale.ValueChanged += (_, e) => transform.ScaleX = transform.ScaleY = e.NewValue / 100;
             preview.Clip = new EllipseGeometry(new Point(28, 28), 28, 28);
             preview.SetResourceReference(Panel.BackgroundProperty, "Canvas");
         }
@@ -351,10 +365,13 @@ internal sealed partial class EditorWindow : AdministrationWindow
         void ShowImage(ImageSource? source)
         {
             image.Source = source;
-            if (round)
+            if (scale != null)
             {
                 preview.Children.Clear();
-                preview.Children.Add(source == null ? KioskIcons.PresetGlyph("globe", 36, true) : image);
+                var glyph = source == null ? KioskIcons.PresetGlyph("globe", 36, true) : image;
+                glyph.RenderTransformOrigin = new Point(0.5, 0.5);
+                glyph.RenderTransform = transform;
+                preview.Children.Add(glyph);
             }
         }
         preview.Width = 56;

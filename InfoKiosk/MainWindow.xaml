@@ -28,11 +28,11 @@
                         <StackPanel>
                             <TextBlock TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="Функционал: " /><Run Text="RoadToShawarma" /></TextBlock>
                             <TextBlock Margin="0,5,0,0" TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="Код: " /><Run Text="Codex" /></TextBlock>
-                            <TextBlock Margin="0,5,0,0" TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="UI/UX: " /><Run Text="Codex, RoadToShawarma" /></TextBlock>
+                            <TextBlock Margin="0,5,0,0" TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="UI: " /><Run Text="Codex, RoadToShawarma" /></TextBlock>
                         </StackPanel>
                     </Border>
                     <TextBlock TextWrapping="Wrap"
-                               Text="Программа для информационных киосков. Посетители могут открывать нужные сайты, находить организацию на карте и переходить в её соцсети через полноэкранное меню." />
+                               Text="Программа для информационных киосков. Посетители могут открывать доступные сайты, находить организацию на карте и переходить в её соцсети через полноэкранное меню." />
                 </StackPanel>
             </Border>
         </Grid>

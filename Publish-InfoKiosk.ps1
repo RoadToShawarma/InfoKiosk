@@ -45,7 +45,7 @@ foreach ($flavor in 'Legacy', 'Modern') {
             throw "dotnet publish failed for $flavor-$architecture (exit $LASTEXITCODE)."
         }
 
-        & $compiler /nologo /target:winexe "/platform:$architecture" /codepage:65001 /optimize+ /r:System.Windows.Forms.dll "/out:$release/InfoKiosk.exe" $launcher
+        & $compiler /nologo /target:winexe "/platform:$architecture" /codepage:65001 /optimize+ "/win32icon:$PSScriptRoot/files/icon.ico" /r:System.Windows.Forms.dll "/out:$release/InfoKiosk.exe" $launcher
         if ($LASTEXITCODE -ne 0) {
             throw "Launcher build failed for $flavor-$architecture (exit $LASTEXITCODE)."
         }

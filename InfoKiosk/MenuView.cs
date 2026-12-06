@@ -222,17 +222,23 @@ internal sealed class MenuView : Grid
     private Button LinkButton(KioskLink link, double height)
     {
         var icon = CreateLinkBadge(height);
+        FrameworkElement glyph;
         var picture = KioskUi.DecodeImage(link.Icon);
         if (picture != null)
-            icon.Children.Add(new Ellipse { Fill = new ImageBrush(picture) { Stretch = Stretch.Uniform } });
+            glyph = new Image { Source = picture, Stretch = Stretch.Uniform };
         else if (Night)
         {
             var source = KioskUi.VisitorImage($"Assets/{link.BuiltInIcon ?? KioskIcons.Default}.png");
-            icon.Children.Add(KioskIcons.MaskedGlyph(source, icon.Width * 0.64, icon.Height * 0.64, NightSurface));
+            glyph = KioskIcons.MaskedGlyph(source, icon.Width * 0.64, icon.Height * 0.64, NightSurface);
         }
         else
-            icon.Children.Add(KioskIcons.PageLinkGlyph(link.BuiltInIcon ?? KioskIcons.Default, icon.Width * 0.64,
-                settings.UsesVisitorAccent));
+            glyph = KioskIcons.PageLinkGlyph(link.BuiltInIcon ?? KioskIcons.Default, icon.Width * 0.64,
+                settings.UsesVisitorAccent);
+
+        glyph.RenderTransformOrigin = new Point(0.5, 0.5);
+        glyph.RenderTransform = new ScaleTransform(link.IconScale / 100, link.IconScale / 100);
+        icon.Clip = new EllipseGeometry(new Rect(0, 0, icon.Width, icon.Height));
+        icon.Children.Add(glyph);
 
         var label = new TextBlock
         {

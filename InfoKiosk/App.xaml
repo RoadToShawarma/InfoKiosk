@@ -15,15 +15,7 @@
         <SolidColorBrush x:Key="Muted" Color="#BCDBD6"/>
         <SolidColorBrush x:Key="Accent" Color="#226634"/>
         <SolidColorBrush x:Key="AccentInk" Color="#FFFFFF"/>
-        <DrawingImage x:Key="KioskIcon">
-            <DrawingImage.Drawing>
-                <DrawingGroup>
-                    <GeometryDrawing Brush="#193D44" Geometry="M 0,8 Q 0,0 8,0 L 56,0 Q 64,0 64,8 L 64,56 Q 64,64 56,64 L 8,64 Q 0,64 0,56 Z"/>
-                    <GeometryDrawing Brush="#D4F28C" Geometry="M 10,16 Q 21,14 30,21 L 30,51 Q 20,44 10,46 Z M 34,21 Q 43,14 54,16 L 54,46 Q 44,44 34,51 Z"/>
-                    <GeometryDrawing Brush="#193D44" Geometry="M 15,25 Q 21,24 26,28 L 26,31 Q 21,27 15,28 Z M 15,33 Q 21,32 26,36 L 26,39 Q 21,35 15,36 Z M 38,28 Q 43,24 49,25 L 49,28 Q 43,27 38,31 Z M 38,36 Q 43,32 49,33 L 49,36 Q 43,35 38,39 Z"/>
-                </DrawingGroup>
-            </DrawingImage.Drawing>
-        </DrawingImage>
+        <BitmapImage x:Key="KioskIcon" UriSource="Assets/icon.ico"/>
         <Style x:Key="KioskContextMenu" TargetType="ContextMenu">
             <Setter Property="HasDropShadow" Value="False"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
