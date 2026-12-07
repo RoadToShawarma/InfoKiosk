@@ -10,28 +10,53 @@
         <Grid x:Name="AboutOverlay" Visibility="Collapsed" Background="#99000000"
               Focusable="True" AutomationProperties.Name="О программе"
               PreviewMouseUp="AboutOverlay_MouseUp">
-            <Border MaxWidth="560" Margin="16" Padding="28" VerticalAlignment="Center"
+            <Border MaxWidth="540" Margin="16" Padding="28" VerticalAlignment="Center"
                     Background="White" CornerRadius="32" UseLayoutRounding="True">
-                <StackPanel TextElement.Foreground="#0F0F0F">
-                    <DockPanel Margin="0,0,0,20">
-                        <Image DockPanel.Dock="Right" Source="Assets/AboutQr.png" Width="99" Height="99"
-                               Margin="20,0,0,0" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                <StackPanel TextElement.Foreground="#0F0F0F" TextElement.FontFamily="/InfoKiosk;component/Fonts/#Comfortaa">
+                    <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                               FontSize="26" FontWeight="Bold" TextWrapping="Wrap" />
+                    <TextBlock x:Name="AboutVersion" Margin="0,4,0,0"
+                               FontSize="14" Foreground="#404040" TextWrapping="Wrap" />
+                    <Grid Margin="0,18,0,22">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Background="#EAF2FF" CornerRadius="20" Padding="16,12">
+                            <Grid VerticalAlignment="Center" TextElement.FontSize="15">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Margin" Value="0,3" />
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                    </Style>
+                                    <Style x:Key="CreditLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                        <Setter Property="TextAlignment" Value="Right" />
+                                        <Setter Property="FontWeight" Value="Bold" />
+                                        <Setter Property="Margin" Value="0,3,5,3" />
+                                    </Style>
+                                </Grid.Resources>
+                                <TextBlock Text="Функционал:" Style="{StaticResource CreditLabel}" />
+                                <TextBlock Grid.Column="1" Text="RoadToShawarma" />
+                                <TextBlock Grid.Row="1" Text="Код:" Style="{StaticResource CreditLabel}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="Codex" />
+                                <TextBlock Grid.Row="2" Text="Интерфейс:" Style="{StaticResource CreditLabel}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="RoadToShawarma, Codex" />
+                            </Grid>
+                        </Border>
+                        <Image Grid.Column="1" Source="Assets/AboutQr.png" Width="132" Height="132"
+                               Margin="10,-12,-12,-12" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
                                AutomationProperties.Name="QR-код для https://github.com" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                                       FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock x:Name="AboutVersion" Margin="0,4,0,0"
-                                       FontSize="15" Foreground="#4D4D4D" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </DockPanel>
-                    <Border Background="#EAF2FF" CornerRadius="20" Padding="18,12" Margin="0,0,0,20">
-                        <StackPanel>
-                            <TextBlock TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="Функционал: " /><Run Text="RoadToShawarma" /></TextBlock>
-                            <TextBlock Margin="0,5,0,0" TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="Код: " /><Run Text="Codex" /></TextBlock>
-                            <TextBlock Margin="0,5,0,0" TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="UI: " /><Run Text="Codex, RoadToShawarma" /></TextBlock>
-                        </StackPanel>
-                    </Border>
-                    <TextBlock TextWrapping="Wrap"
+                    </Grid>
+                    <TextBlock TextWrapping="Wrap" FontSize="15" LineHeight="22"
                                Text="Программа для информационных киосков. Посетители могут открывать доступные сайты, находить организацию на карте и переходить в её соцсети через полноэкранное меню." />
                 </StackPanel>
             </Border>

@@ -94,9 +94,11 @@ internal static class KioskIcons
         return new Image { Source = source, Width = size, Height = size };
     }
 
-    public static FrameworkElement PageLinkGlyph(string id, double size, bool useAccent)
+    public static FrameworkElement PageLinkGlyph(string id, double size, KioskSettings settings)
     {
-        if (useAccent && id is Default or Globe)
+        if (settings.Theme == "Ночная")
+            return MaskedGlyph(KioskUi.VisitorImage($"Assets/{id}.png"), size, size, "Panel");
+        if (settings.UsesVisitorAccent && id is Default or Globe)
             return MaskedGlyph(KioskUi.VisitorImage($"Assets/{id}.png"), size, size, Brushes.White);
         return PresetGlyph(id, size);
     }

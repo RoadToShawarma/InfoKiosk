@@ -23,7 +23,6 @@ internal sealed class MenuView : Grid
     private readonly Grid body = new() { Margin = new Thickness(24, 100, 24, 100) };
     private readonly StackPanel links = new()
     {
-        MaxWidth = 600,
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center
     };
@@ -87,17 +86,17 @@ internal sealed class MenuView : Grid
         if (settings.ShowLogo && KioskUi.DecodeImage(settings.LogoImage) is { } image)
         {
             double scale = settings.LogoScale / 25;
-            body.Margin = new Thickness(24, 40 + RoundButtonSize * scale, 24, 100);
             var logo = new Border
             {
-                MaxWidth = 200 * scale, Height = RoundButtonSize * scale, CornerRadius = new CornerRadius(16 * scale),
+                MaxWidth = 200 * scale, MaxHeight = RoundButtonSize * scale, CornerRadius = new CornerRadius(16 * scale),
+                VerticalAlignment = VerticalAlignment.Top,
                 HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false,
                 Child = new Image { Source = image, Stretch = Stretch.Uniform }
             };
             if (settings.ShowLogoBackground)
             {
                 logo.Background = Night ? NightSurface : Brushes.White;
-                logo.Padding = new Thickness(12 * scale, 6 * scale, 12 * scale, 6 * scale);
+                logo.Padding = new Thickness(6 * scale);
                 KioskUi.MenuShadow(logo);
             }
             header.Children.Add(logo);
@@ -129,6 +128,8 @@ internal sealed class MenuView : Grid
 
     private void DrawPage()
     {
+        double scale = Page.MenuScalePercent / 100;
+        links.LayoutTransform = new ScaleTransform(scale, scale);
         background.Background = null;
         if (settings.ShowBackground)
         {
@@ -157,7 +158,8 @@ internal sealed class MenuView : Grid
             return;
 
         bool hasOtherPages = settings.Pages.Count > 1;
-        double height = body.ActualHeight;
+        double scale = Page.MenuScalePercent / 100;
+        double height = body.ActualHeight / scale;
         int capacity = Capacity(height);
         bool needsNavigation = hasOtherPages || Page.Links.Count > capacity;
         pageSize = needsNavigation ? Capacity(height - NavigationHeight - Gap) : capacity;
@@ -168,7 +170,8 @@ internal sealed class MenuView : Grid
         }
         batchIndex = Math.Min(batchIndex, BatchCount - 1);
         double linkHeight = Math.Min(LinkHeight, Math.Max(30, height - (needsNavigation ? NavigationHeight + Gap : 0)));
-        links.Width = Math.Min(links.MaxWidth, body.ActualWidth);
+        double baseWidth = Math.Min(600, body.ActualWidth);
+        links.Width = Math.Min(body.ActualWidth / scale, baseWidth * Page.ButtonWidthPercent / 100);
         links.Children.Clear();
 
         int end = Math.Min(Page.Links.Count, (batchIndex + 1) * pageSize);
@@ -224,14 +227,8 @@ internal sealed class MenuView : Grid
         var picture = KioskUi.DecodeImage(link.Icon);
         if (picture != null)
             glyph = new Image { Source = picture, Stretch = Stretch.Uniform };
-        else if (Night)
-        {
-            var source = KioskUi.VisitorImage($"Assets/{link.BuiltInIcon ?? KioskIcons.Default}.png");
-            glyph = KioskIcons.MaskedGlyph(source, icon.Width * 0.64, icon.Height * 0.64, NightSurface);
-        }
         else
-            glyph = KioskIcons.PageLinkGlyph(link.BuiltInIcon ?? KioskIcons.Default, icon.Width * 0.64,
-                settings.UsesVisitorAccent);
+            glyph = KioskIcons.PageLinkGlyph(link.BuiltInIcon ?? KioskIcons.Default, icon.Width * 0.64, settings);
 
         glyph.RenderTransformOrigin = new Point(0.5, 0.5);
         glyph.RenderTransform = new ScaleTransform(link.IconScale / 100, link.IconScale / 100);
@@ -266,7 +263,6 @@ internal sealed class MenuView : Grid
         var content = new Grid();
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(icon.Width) });
         content.ColumnDefinitions.Add(new ColumnDefinition());
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(icon.Width) });
         content.Children.Add(icon);
         label.Foreground = textColor ?? KioskUi.MenuTextBrush(settings.Theme);
         label.TextAlignment = TextAlignment.Center;

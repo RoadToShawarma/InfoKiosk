@@ -108,6 +108,10 @@ public sealed class KioskSettings
                 !MenuPage.FontStyles.Contains(page.FontStyle) || page.FontSize < 14 || page.FontSize > 42 ||
                 double.IsNaN(page.FontSize))
                 throw new InvalidDataException("Проверьте шрифт, цвет и размер текста кнопок (от 14 до 42).");
+            if (!(page.ButtonWidthPercent >= 50 && page.ButtonWidthPercent <= 200))
+                throw new InvalidDataException("Укажите ширину кнопок от 50 до 200 %.");
+            if (!(page.MenuScalePercent >= 50 && page.MenuScalePercent <= 200))
+                throw new InvalidDataException("Укажите масштаб меню от 50 до 200 %.");
             ValidateLinks(page.Links);
         }
         ValidateLinks(Social);
@@ -183,6 +187,8 @@ public sealed class MenuPage : INotifyPropertyChanged
         ["Белый"] = System.Windows.Media.Brushes.White
     };
     public double FontSize { get; set; } = 24;
+    public double ButtonWidthPercent { get; set; } = 100;
+    public double MenuScalePercent { get; set; } = 100;
     public bool Underline { get; set; }
     public string FontStyle { get; set; } = "Полужирный";
     public ObservableCollection<KioskLink> Links { get; set; } = new();
@@ -202,8 +208,10 @@ public sealed class KioskLink : INotifyPropertyChanged
         {
             title = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Title)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SingleLineTitle)));
         }
     }
+    public string SingleLineTitle => Title.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
     public string Url { get; set; } = "";
     public string? Icon { get; set; }
     public double IconScale { get; set; } = 100;

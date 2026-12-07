@@ -73,9 +73,9 @@ internal sealed partial class EditorWindow : AdministrationWindow
         tabs.SelectedIndex = 0;
     }
 
-    private static Slider ScaleSlider(object source, string property)
+    private static Slider ScaleSlider(object source, string property, double minimum = 25, double maximum = 250)
     {
-        var scale = new Slider { Minimum = 25, Maximum = 250, TickFrequency = 5, IsSnapToTickEnabled = true,
+        var scale = new Slider { Minimum = minimum, Maximum = maximum, TickFrequency = 5, IsSnapToTickEnabled = true,
             SmallChange = 5, LargeChange = 25, Width = 260, IsMoveToPointEnabled = true };
         scale.SetBinding(RangeBase.ValueProperty, Edit(source, property));
         return scale;
@@ -86,7 +86,10 @@ internal sealed partial class EditorWindow : AdministrationWindow
         var percent = KioskUi.Text("");
         percent.Margin = new Thickness(10, 0, 0, 0);
         percent.SetBinding(TextBlock.TextProperty, new Binding("Value") { Source = scale, StringFormat = "{0:0} %" });
-        return Field(label, Row(scale, percent));
+        var sliderWidth = double.IsNaN(scale.Width) ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        if (sliderWidth.IsStar)
+            percent.MinWidth = 48;
+        return Field(label, Columns((scale, sliderWidth), (percent, GridLength.Auto)));
     }
 
     private void AddTab(string title, UIElement content) =>
@@ -167,7 +170,7 @@ internal sealed partial class EditorWindow : AdministrationWindow
         family.SetBinding(Selector.SelectedValueProperty, Edit(page, nameof(page.FontFamily)));
         var size = Choice(page, nameof(page.FontSize),
             new double[] { 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 42 }.Append(page.FontSize).Distinct().OrderBy(value => value));
-        size.MinWidth = 68;
+        size.MinWidth = 56;
         var bold = FormatToggle("Ж", "Полужирный", page.FontStyle.Contains("Полужирный"));
         bold.FontWeight = FontWeights.Bold;
         var italic = FormatToggle("К", "Курсив", page.FontStyle.IndexOf("курсив", StringComparison.OrdinalIgnoreCase) >= 0);
@@ -191,9 +194,14 @@ internal sealed partial class EditorWindow : AdministrationWindow
         };
         TextSearch.SetTextPath(color, "Name");
         color.SetBinding(Selector.SelectedValueProperty, Edit(page, nameof(page.FontColor)));
+        var width = ScaleSlider(page, nameof(page.ButtonWidthPercent), 50, 200);
+        var scale = ScaleSlider(page, nameof(page.MenuScalePercent), 50, 200);
+        width.Width = scale.Width = double.NaN;
         return Columns((Field("Шрифт", family), new GridLength(1, GridUnitType.Star)),
-            (Field("Размер шрифта", size), GridLength.Auto), (bold, GridLength.Auto), (italic, GridLength.Auto),
-            (underline, GridLength.Auto), (Field("Цвет", color), GridLength.Auto));
+            (Field("Размер", size), GridLength.Auto), (bold, GridLength.Auto), (italic, GridLength.Auto),
+            (underline, GridLength.Auto), (Field("Цвет", color), GridLength.Auto),
+            (ScaleField("Ширина кнопок", width), new GridLength(1, GridUnitType.Star)),
+            (ScaleField("Масштаб меню", scale), new GridLength(1, GridUnitType.Star)));
 
         void UpdateStyle(object sender, RoutedEventArgs args)
         {
@@ -218,6 +226,8 @@ internal sealed partial class EditorWindow : AdministrationWindow
         const int buttonSize = 36;
         const int buttonGap = 4;
         var list = List(links, 4 * buttonSize + 3 * buttonGap);
+        VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
+        list.DisplayMemberPath = nameof(KioskLink.SingleLineTitle);
         pageLinks = list;
         var add = KioskUi.Button(KioskIcons.AddGlyph(18), () =>
         {
@@ -278,12 +288,13 @@ internal sealed partial class EditorWindow : AdministrationWindow
             fields.Children.Clear();
             if (list.SelectedItem is not KioskLink link)
                 return;
-            var url = Field("Ссылка", Input(link, nameof(link.Url)));
-            url.Margin = new Thickness(0, 6, 0, 3);
-            fields.Children.Add(Columns((Field("Надпись на кнопке", Input(link, nameof(link.Title))), new GridLength(1, GridUnitType.Star)),
-                (url, new GridLength(2, GridUnitType.Star))));
+            var title = Input(link, nameof(link.Title), multiline: true);
+            title.TextWrapping = TextWrapping.Wrap;
+            var width = new GridLength(1, GridUnitType.Star);
+            fields.Children.Add(Columns((Field("Надпись на кнопке", title), width),
+                (Field("Ссылка", Input(link, nameof(link.Url))), width)));
             var scale = ScaleSlider(link, nameof(link.IconScale));
-            fields.Children.Add(ImageEditor("Иконка", () => link.Icon, data => link.Icon = data, scale));
+            fields.Children.Add(ImageEditor("Иконка", () => link.Icon, data => link.Icon = data, scale, link.BuiltInIcon));
             fields.Children.Add(ScaleField("Масштаб значка", scale));
         }
     }
@@ -349,7 +360,8 @@ internal sealed partial class EditorWindow : AdministrationWindow
         }
     }
 
-    private FrameworkElement ImageEditor(string label, Func<string?> read, Action<string?> write, Slider? scale = null)
+    private FrameworkElement ImageEditor(string label, Func<string?> read, Action<string?> write, Slider? scale = null,
+        string? builtInIcon = null)
     {
         var image = new Image { Width = 56, Height = scale != null ? 56 : 44, Source = KioskUi.DecodeImage(read()) };
         var transform = new ScaleTransform();
@@ -359,7 +371,10 @@ internal sealed partial class EditorWindow : AdministrationWindow
             transform.ScaleX = transform.ScaleY = scale.Value / 100;
             scale.ValueChanged += (_, e) => transform.ScaleX = transform.ScaleY = e.NewValue / 100;
             preview.Clip = new EllipseGeometry(new Point(28, 28), 28, 28);
-            preview.SetResourceReference(Panel.BackgroundProperty, "Canvas");
+            if (draft.Theme == "Ночная")
+                preview.Background = Brushes.White;
+            else
+                preview.SetResourceReference(Panel.BackgroundProperty, "Accent");
         }
         preview.Children.Add(image);
         void ShowImage(ImageSource? source)
@@ -368,7 +383,7 @@ internal sealed partial class EditorWindow : AdministrationWindow
             if (scale != null)
             {
                 preview.Children.Clear();
-                var glyph = source == null ? KioskIcons.PresetGlyph("globe", 36, true) : image;
+                var glyph = source == null ? KioskIcons.PageLinkGlyph(builtInIcon ?? KioskIcons.Default, 56 * 0.64, draft) : image;
                 glyph.RenderTransformOrigin = new Point(0.5, 0.5);
                 glyph.RenderTransform = transform;
                 preview.Children.Add(glyph);
