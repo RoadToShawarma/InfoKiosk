@@ -54,7 +54,7 @@
                         </Border>
                         <Image Grid.Column="1" Source="Assets/AboutQr.png" Width="132" Height="132"
                                Margin="10,-12,-12,-12" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
-                               AutomationProperties.Name="QR-код для https://github.com" />
+                               AutomationProperties.Name="QR-код для https://github.com/RoadToShawarma/InfoKiosk" />
                     </Grid>
                     <TextBlock TextWrapping="Wrap" FontSize="15" LineHeight="22"
                                Text="Программа для информационных киосков. Посетители могут открывать доступные сайты, находить организацию на карте и переходить в её соцсети через полноэкранное меню." />

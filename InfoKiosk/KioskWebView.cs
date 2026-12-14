@@ -12,13 +12,13 @@ internal sealed class KioskWebView : IDisposable
 {
     private const string Blocked = "Переход на этот сайт запрещён настройками киоска.";
     private readonly SitePolicy policy;
-    private readonly Action<string> setStatus;
+    private readonly Action<string>? setStatus;
     private bool disposed;
 
     public WebView2 Element { get; } = new();
     public CoreWebView2? Core { get; private set; }
 
-    public KioskWebView(KioskSettings settings, Action<string> setStatus)
+    public KioskWebView(KioskSettings settings, Action<string>? setStatus = null)
     {
         policy = new SitePolicy(settings);
         this.setStatus = setStatus;
@@ -29,11 +29,11 @@ internal sealed class KioskWebView : IDisposable
         var uri = SitePolicy.ConfiguredWebUri(url);
         if (uri == null || !policy.Allows(uri.AbsoluteUri))
         {
-            setStatus(Blocked);
+            setStatus?.Invoke(Blocked);
             return null;
         }
 
-        setStatus("Запуск браузера…");
+        setStatus?.Invoke("Запуск браузера…");
         string? runtimeDirectory = null;
 #if LEGACY
         string fixedRuntime = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Runtime");
@@ -68,7 +68,7 @@ internal sealed class KioskWebView : IDisposable
         core.NavigationStarting += (_, e) =>
         {
             e.Cancel = !policy.Allows(e.Uri);
-            setStatus(e.Cancel ? Blocked : "");
+            setStatus?.Invoke(e.Cancel ? Blocked : "");
         };
         core.FrameNavigationStarting += (_, e) =>
             e.Cancel = e.Uri != "about:blank" && e.Uri != "about:srcdoc" && !policy.Allows(e.Uri);
@@ -78,16 +78,16 @@ internal sealed class KioskWebView : IDisposable
             if (policy.Allows(e.Uri))
                 core.Navigate(e.Uri);
             else
-                setStatus("Всплывающее окно заблокировано настройками киоска.");
+                setStatus?.Invoke("Всплывающее окно заблокировано настройками киоска.");
         };
         core.NavigationCompleted += (_, e) =>
         {
             if (e.IsSuccess)
-                setStatus("");
+                setStatus?.Invoke("");
             else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                setStatus($"Не удалось загрузить страницу ({e.WebErrorStatus}).");
+                setStatus?.Invoke($"Не удалось загрузить страницу ({e.WebErrorStatus}).");
         };
-        core.ProcessFailed += (_, _) => setStatus("Сбой браузера. Откройте страницу снова из меню.");
+        core.ProcessFailed += (_, _) => setStatus?.Invoke("Сбой браузера. Откройте страницу снова из меню.");
         return uri;
     }
 
@@ -96,12 +96,12 @@ internal sealed class KioskWebView : IDisposable
         Element.Visibility = Visibility.Hidden;
         if (error is WebView2RuntimeNotFoundException)
         {
-            setStatus(BuildInfo.Flavor == "Legacy"
+            setStatus?.Invoke(BuildInfo.Flavor == "Legacy"
                 ? "Для запуска браузера установите WebView2 Runtime 109."
                 : "Для запуска браузера установите WebView2 Evergreen Runtime.");
             return;
         }
-        setStatus($"Не удалось открыть страницу. {error.Message}");
+        setStatus?.Invoke($"Не удалось открыть страницу. {error.Message}");
     }
 
     public async Task<string> RunScriptAsync(string script)

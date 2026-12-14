@@ -1,49 +1,111 @@
-# InfoKiosk — информационный киоск для Windows
+# InfoKiosk
 
-InfoKiosk превращает сенсорный терминал в полноэкранное меню со ссылками на сайты, соцсети и карту. Администратор настраивает содержимое и оформление на самом терминале. Посетитель открывает выбранный сайт во встроенном браузере WebView2. Кнопки меню, переход между страницами, браузер и экранная клавиатура управляются одиночными нажатиями. Для прокрутки сайта используйте круглые кнопки со стрелками. Полоса справа показывает положение на странице. Чтобы набрать текст, нажмите на поле на сайте, затем на значок клавиатуры. Клавиатура поддерживает русский и английский ввод.
+[Русский](#русский) · [English](#english)
 
-## Установка из GitHub Releases
+## Русский
 
-В разделе **Releases** откройте нужную версию и выберите ZIP по таблице. Имя архива совпадает с названием сборки, например Modern-x64.zip.
+InfoKiosk превращает сенсорный терминал с Windows в полноэкранное меню для посетителей. Одним нажатием посетитель может открыть сайт, перейти на страницу организации в соцсети или посмотреть её расположение на карте. Меню и оформление администратор меняет прямо на терминале.
 
-| Сборка | Система | Что установить перед запуском |
+### Установка
+
+Выберите ZIP в [GitHub Releases][releases] по версии и разрядности Windows.
+
+| Архив | Целевая система | Что установить на терминале |
 | --- | --- | --- |
-| Legacy-x86 | Windows 7 SP1 / 8.1 x86, включая Windows 7 Starter SP1 | .NET Framework 4.8 и WebView2 Runtime 109 x86 |
-| Legacy-x64 | Windows 7 SP1 / 8.1 x64 | .NET Framework 4.8 и WebView2 Runtime 109 x64 |
-| Modern-x86 | Windows 10 22H2 x86 | .NET Desktop Runtime 10 x86 и WebView2 Evergreen Runtime |
-| Modern-x64 | Windows 10 22H2 / Windows 11 x64 | .NET Desktop Runtime 10 x64 и WebView2 Evergreen Runtime |
+| `Legacy-x86.zip` | Windows 7 SP1 (включая Starter SP1) / 8.1, 32 бита | [.NET Framework 4.8][net48] |
+| `Legacy-x64.zip` | Windows 7 SP1 / 8.1, 64 бита | [.NET Framework 4.8][net48] |
+| `Modern-x86.zip` | Windows 10 22H2, 32 бита | [.NET Desktop Runtime 10 x86][net10] и [WebView2 Evergreen][evergreen] |
+| `Modern-x64.zip` | Windows 10 22H2 / Windows 11, 64 бита | [.NET Desktop Runtime 10 x64][net10] и [WebView2 Evergreen][evergreen] |
 
-Для Legacy используйте [WebView2 Runtime 109.0.1518.140 из каталога Microsoft](https://www.catalog.update.microsoft.com/Search.aspx?q=Microsoft+Edge-WebView2+Runtime+109.0.1518.140) и [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48). Выберите пакет WebView2 своей разрядности. Если у вас есть распакованный **Fixed Version Runtime 109** нужной разрядности, положите его в каталог `Data\WebView2Runtime` так, чтобы внутри него находился `msedgewebview2.exe`. Приложение сначала проверит этот каталог, затем установленный Runtime.
+1. Установите компоненты из таблицы. В оба архива Legacy уже входит WebView2 Fixed Version Runtime **109.0.1518.78** нужной разрядности. На чистой Windows 7 SP1 для установки компонентов с подписью SHA-2 могут потребоваться обновления [KB4490628][kb4490628] и [KB4474419][kb4474419].
+2. Распакуйте архив целиком в постоянную папку, куда учётная запись киоска может записывать файлы.
+3. Запустите **`InfoKiosk.exe` из корня распакованной папки**. Рядом с ним должен находиться каталог `Data` с файлами приложения.
 
-На чистой Windows 7 SP1 для установки компонентов с подписью SHA-2 могут понадобиться обновления [KB4490628](https://www.catalog.update.microsoft.com/Search.aspx?q=KB4490628) и [KB4474419](https://www.catalog.update.microsoft.com/Search.aspx?q=KB4474419). Их можно установить из Microsoft Update Catalog.
+### Первое меню
 
-Для Modern скачайте [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section) и [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0). Evergreen обновляется через Microsoft Edge Update.
+1. На пустом главном экране нажмите **+**, чтобы открыть **«Редактор»**. На вкладке **«Меню и ссылки»** добавьте кнопку, укажите название и адрес сайта. Можно ввести `example.org/catalog` — при сохранении приложение добавит `https://`.
+2. Нажмите **«Сохранить»**, затем нажмите новую кнопку в меню. Сайт откроется во встроенном браузере. Стрелки прокручивают страницу. Чтобы ввести текст, коснитесь поля ввода и нажмите значок клавиатуры. Экранная клавиатура поддерживает русскую и английскую раскладки.
+3. Чтобы вернуться к редактированию, закройте сайт и щёлкните правой кнопкой мыши по главному меню. Здесь доступны **«Редактор»** и **«Параметры»**. Сочетание **Ctrl+Shift+F12** на главном экране открывает «Параметры».
 
-Распакуйте ZIP и скопируйте **всю** папку нужной сборки в постоянный каталог киоска и запустите `InfoKiosk.exe` из её корня под учётной записью киоска. Для сохранения настроек у этой учётной записи должно быть право записи в папку киоска. Этот файл запускает основное приложение из папки `Data`, где также находятся библиотеки и другие файлы сборки.
+### Оформление и управление
 
-## Настройка
+- **Меню.** Распределите ссылки по страницам, выберите значки, шрифт и ширину кнопок. Общий фон и логотип задаются в редакторе. Изменения можно увидеть в главном меню до сохранения.
+- **Соцсети и карта.** Добавьте кнопки профилей организации и ссылку на её карточку в 2ГИС, Яндекс Картах или Google Картах. На экране карты есть отдельные кнопки перемещения и масштаба.
+- **Параметры терминала.** Выберите цветовую схему и заголовок браузера, задайте пароль администратора или включите автозапуск при входе текущего пользователя в Windows.
+- **Доступ к сайтам.** Можно запрещать отдельные домены или разрешать переходы только на выбранные сайты. Правило домена распространяется на поддомены, а запрет имеет приоритет. Сайты из меню и соцсетей можно автоматически включать в список разрешённых. Правила применяются к переходам, в том числе к перенаправлениям и вложенным страницам. Изображения и скрипты разрешённой страницы загружает браузер.
 
-1. На пустом главном экране нажмите шестерёнку, чтобы открыть «Параметры», или значок плюса, чтобы открыть «Редактор». Оба окна также доступны по правому щелчку на главном экране. На главном экране **Ctrl+Shift+F12** открывает «Параметры».
-2. В «Редакторе» на вкладке «Меню и ссылки» добавьте страницы и кнопки, задайте ссылки и при необходимости выберите иконки и шрифт. На вкладке «Фон» выберите общий фон для всех страниц и режим отображения. Плюс добавляет изображение, нажатие на миниатюру выбирает фон, а крестик удаляет его из галереи. Адрес можно ввести с домена, например `example.org/catalog`. При сохранении к нему добавится `https://`. Изменения сразу видны в главном меню за окном редактора. «Сохранить» применяет их, «Отмена» возвращает прежнее меню. Если настроено несколько страниц или ссылки не помещаются на одном экране, под ними появляются кнопки «Назад» и «Далее».
-3. Соцсети и карту настройте на соответствующих вкладках редактора. На вкладке «Логотип» выберите изображение и включите его показ. Логотип появится слева вверху на всех страницах меню. Там же можно включить скруглённый фон и изменить масштаб логотипа. В «Параметрах» выберите заголовок браузера, правила доступа и автозапуск для текущей учётной записи Windows. Нажмите на цветной квадрат для предпросмотра схемы. «Отмена» вернёт прежние цвета.
-4. Нажмите «Сохранить». JSON-файл экспорта включает меню, иконки и фоны. После импорта нажмите «Сохранить», чтобы применить изменения. При сохранении программа записывает настройки в `settings.json` рядом с программой, а пользовательские изображения — в `Assets/Backgrounds`, `Assets/Icons` и `Assets/Logos`. Для переноса на терминал скопируйте всю папку киоска.
+### Перенос настроек
 
-В «Параметрах» можно установить пароль администратора. Пароль начинает действовать после сохранения. При переносе через экспорт и импорт на новом терминале задайте пароль отдельно. На уже настроенном терминале импорт сохраняет его текущий пароль.
+В «Параметрах» экспортируйте конфигурацию в JSON. В файл входят страницы меню, ссылки, фоновые изображения, значки и логотип. На другом терминале импортируйте JSON и нажмите **«Сохранить»**. Пароль администратора задаётся отдельно на каждом терминале. При импорте сохраняется его текущий пароль.
 
-Списки доступа проверяют HTTP(S)-навигацию к сайтам, включая перенаправления, вложенные страницы и всплывающие окна. При включении белого списка сайты кнопок меню и соцсетей добавляются в разрешённые автоматически. Эту опцию можно отключить. Домен включает поддомены. Чёрный список имеет приоритет. Ресурсы, которые загружает разрешённая страница (например, изображения и скрипты CDN), обрабатываются браузером.
+В установленной копии файл `settings.json` и папка пользовательских изображений `Assets` находятся рядом с корневым `InfoKiosk.exe`. Для переноса уже настроенной сборки на терминал той же платформы можно скопировать папку киоска целиком.
 
-## Сборка из исходников
+### Сборка и выпуск
 
-На компьютере разработчика с Windows установите .NET SDK 10 и Targeting Pack .NET Framework 4.8. Скрипт публикации запускается из корня проекта.
+На компьютере с Windows установите .NET SDK 10 и .NET Framework 4.8 Targeting Pack. Из корня репозитория запустите:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Publish-InfoKiosk.ps1
 ```
 
-Четыре папки для установки и их ZIP-архивы появятся в `artifacts`.
+Скрипт создаёт в `artifacts` четыре папки и четыре одноимённых ZIP-архива из таблицы выше. При сборке Legacy NuGet загружает WebView2 нужной разрядности, а публикация помещает его в `Data\WebView2Runtime`. Архивы формируются отдельно от папок, в которых запускался киоск, поэтому локальные настройки терминала в выпуск не попадут.
 
-## Подготовка выпуска
+Версия выпуска задаётся свойством `Version` в [файле проекта][project]. Перед публикацией распакуйте ZIP на целевой системе, откройте сайт из меню и проверьте, что настройки сохраняются после перезапуска. Для выпуска создайте тег с версией приложения (например, `v1.0.0`) и приложите четыре ZIP к GitHub Release.
 
-Версия приложения задаётся в `InfoKiosk/InfoKiosk.csproj` (свойство `Version`). Соберите проект скриптом выше и проверьте запуск из распакованного ZIP на целевой системе. Откройте сайт кнопкой меню, проверьте экранную клавиатуру и убедитесь, что после перезапуска сохранились настройки.
+## English
 
-В GitHub Releases создайте выпуск с тегом вида `v1.0.0`, соответствующим версии приложения. Приложите четыре ZIP из `artifacts`. Скрипт формирует их в отдельном каталоге сборки, поэтому настройки и изображения из локально запущенных киосков остаются только в рабочих папках.
+InfoKiosk turns a Windows touchscreen into a full-screen visitor menu. Visitors can tap a button to open a website, visit an organization’s social profile or find its location on a map. Administrators edit the menu and its appearance directly on the terminal. The interface is in Russian. The steps below include the labels you will see on screen.
+
+### Installation
+
+Choose a ZIP from [GitHub Releases][releases] that matches the terminal’s Windows version and architecture.
+
+| Archive | Target system | Install on the terminal |
+| --- | --- | --- |
+| `Legacy-x86.zip` | Windows 7 SP1 (including Starter SP1) / 8.1, 32-bit | [.NET Framework 4.8][net48] |
+| `Legacy-x64.zip` | Windows 7 SP1 / 8.1, 64-bit | [.NET Framework 4.8][net48] |
+| `Modern-x86.zip` | Windows 10 22H2, 32-bit | [.NET Desktop Runtime 10 x86][net10] and [WebView2 Evergreen][evergreen] |
+| `Modern-x64.zip` | Windows 10 22H2 / Windows 11, 64-bit | [.NET Desktop Runtime 10 x64][net10] and [WebView2 Evergreen][evergreen] |
+
+1. Install the prerequisites listed above. Both Legacy archives include WebView2 Fixed Version Runtime **109.0.1518.78** for their architecture. A fresh Windows 7 SP1 installation may need [KB4490628][kb4490628] and [KB4474419][kb4474419] to install SHA-2-signed components.
+2. Extract the entire archive to a permanent folder where the kiosk’s Windows account can write files.
+3. Run **`InfoKiosk.exe` from the top level of the extracted folder**. Keep the `Data` folder containing the application files alongside it.
+
+### Create your first menu
+
+1. On the empty home screen, tap **+** to open the editor (**Редактор**). On the menu and links tab (**Меню и ссылки**), add a button and enter its label and website address. You can enter `example.org/catalog`. The app adds `https://` when you save.
+2. Tap **Сохранить** (Save), then tap the new menu button. The site opens in the built-in browser. Use the arrows to scroll. To type, tap a text field and then the keyboard icon. The on-screen keyboard has Russian and English layouts.
+3. To edit the menu again, close the site and right-click the home screen. Choose **Редактор** (Editor) or **Параметры** (Settings). **Ctrl+Shift+F12** also opens Settings from the home screen.
+
+### Appearance and administration
+
+- **Menu.** Organize links into pages and choose icons, fonts and button widths. Set a shared background and logo in the editor. The home screen previews your changes before you save.
+- **Social profiles and maps.** Add buttons for the organization’s social profiles and a link to its listing on 2GIS, Yandex Maps or Google Maps. The map has dedicated pan and zoom buttons.
+- **Terminal settings.** Choose a color scheme and browser title, set an administrator password or start InfoKiosk automatically when the current user signs in to Windows.
+- **Website access.** Block individual domains or limit navigation to approved sites. Domain rules cover subdomains, and blocked domains take precedence. Menu and social links can be added to the allowlist automatically. Rules apply to navigation, including redirects and embedded pages. The browser handles resources such as images and scripts on allowed pages.
+
+### Transfer settings
+
+Export the configuration to JSON from Settings. The file includes menu pages, links, background images, icons and the logo. Import it on another terminal and select **Сохранить** (Save). Each terminal keeps its own administrator password when you import a configuration.
+
+In a deployed copy, `settings.json` and the `Assets` folder for custom images sit alongside the top-level `InfoKiosk.exe`. To move a configured installation to another terminal on the same platform, you can copy the entire kiosk folder.
+
+### Build and release
+
+Install the .NET 10 SDK and the .NET Framework 4.8 Targeting Pack on a Windows machine. Run the following command from the repository root:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Publish-InfoKiosk.ps1
+```
+
+The script creates four folders under `artifacts` and a matching ZIP for each build listed above. For Legacy builds, NuGet restores WebView2 for the selected architecture and the publish step places it in `Data\WebView2Runtime`. The script assembles the archives in a separate directory so local kiosk settings stay out of the release.
+
+Set the release version using the `Version` property in the [project file][project]. Before publishing, extract the ZIP on the target system, open a site from the menu and check that settings survive a restart. Tag the release with the application version (for example, `v1.0.0`) and attach the four ZIP files to the GitHub Release.
+
+[releases]: https://github.com/RoadToShawarma/InfoKiosk/releases
+[project]: InfoKiosk/InfoKiosk.csproj
+[net48]: https://dotnet.microsoft.com/download/dotnet-framework/net48
+[net10]: https://dotnet.microsoft.com/download/dotnet/10.0
+[evergreen]: https://developer.microsoft.com/microsoft-edge/webview2/#download-section
+[kb4490628]: https://www.catalog.update.microsoft.com/Search.aspx?q=KB4490628
+[kb4474419]: https://www.catalog.update.microsoft.com/Search.aspx?q=KB4474419

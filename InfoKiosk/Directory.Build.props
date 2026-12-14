@@ -1,6 +1,7 @@
 <Project>
-    <PropertyGroup Condition="'$(KioskFlavor)' == 'Legacy' and '$(MSBuildProjectExtensionsPath)' == ''">
-        <!-- Keep the Legacy restore from replacing the Modern dependencies used by Rider. -->
-        <MSBuildProjectExtensionsPath>obj\Legacy\</MSBuildProjectExtensionsPath>
+    <PropertyGroup Condition="'$(KioskFlavor)' == 'Legacy'">
+        <!-- WPF and NuGet must use the same intermediate folder for each architecture. -->
+        <BaseIntermediateOutputPath>obj\Legacy\$(Platform)\</BaseIntermediateOutputPath>
+        <DefaultItemExcludes>$(DefaultItemExcludes);obj\**</DefaultItemExcludes>
     </PropertyGroup>
 </Project>

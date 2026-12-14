@@ -18,7 +18,20 @@
     <ItemGroup Condition="'$(KioskFlavor)' == 'Legacy'">
         <Reference Include="System.Runtime.Serialization" />
         <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.1518.46" />
+        <PackageReference Include="WebView2.Runtime.X86" Version="109.0.1518.78" Condition="'$(PlatformTarget)' == 'x86'" GeneratePathProperty="true" ExcludeAssets="all" />
+        <PackageReference Include="WebView2.Runtime.X64" Version="109.0.1518.78" Condition="'$(PlatformTarget)' == 'x64'" GeneratePathProperty="true" ExcludeAssets="all" />
     </ItemGroup>
+    <PropertyGroup Condition="'$(KioskFlavor)' == 'Legacy'">
+        <WebView2PackagePath Condition="'$(PlatformTarget)' == 'x86'">$(PkgWebView2_Runtime_X86)</WebView2PackagePath>
+        <WebView2PackagePath Condition="'$(PlatformTarget)' == 'x64'">$(PkgWebView2_Runtime_X64)</WebView2PackagePath>
+        <WebView2RuntimePath>$(WebView2PackagePath)\contentFiles\any\any\WebView2</WebView2RuntimePath>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(KioskFlavor)' == 'Legacy' and '$(WebView2PackagePath)' != ''">
+        <Content Include="$(WebView2RuntimePath)\**\*" Link="WebView2Runtime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Target Name="CheckLegacyWebView2Runtime" BeforeTargets="PrepareForBuild" Condition="'$(KioskFlavor)' == 'Legacy'">
+        <Error Condition="!Exists('$(WebView2RuntimePath)\msedgewebview2.exe')" Text="WebView2 Runtime 109 for $(PlatformTarget) is missing. Restore NuGet packages for this platform." />
+    </Target>
     <ItemGroup Condition="'$(KioskFlavor)' == 'Modern'">
         <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     </ItemGroup>

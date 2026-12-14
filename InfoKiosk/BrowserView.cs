@@ -23,7 +23,6 @@ internal sealed class BrowserView : Grid, IDisposable
     private readonly Border scrollThumb = new() { Width = 6, CornerRadius = new CornerRadius(3) };
     private readonly Canvas scrollIndicator = new() { IsHitTestVisible = false };
     private readonly TextBlock caption = KioskUi.Text("Браузер", 23);
-    private readonly TextBlock status = KioskUi.Text("", 14);
     private readonly Popup upPopup;
     private readonly Popup bottomControlsPopup;
     private readonly Popup keyboardPopup;
@@ -42,12 +41,12 @@ internal sealed class BrowserView : Grid, IDisposable
     private bool keyboardVisible;
     private bool disposed;
     private bool readingScroll;
-    private bool loading;
+    private bool documentReady;
 
     public BrowserView(Window owner, KioskSettings settings, Action close)
     {
         this.owner = owner;
-        web = new KioskWebView(settings, SetStatus);
+        web = new KioskWebView(settings);
         titleMode = settings.BrowserTitle;
         Background = Brushes.White;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -86,15 +85,7 @@ internal sealed class BrowserView : Grid, IDisposable
             MinHeight = 40, VerticalAlignment = VerticalAlignment.Center, Child = titles
         });
 
-        var top = new StackPanel();
-        top.Children.Add(chrome);
-        status.Margin = new Thickness(6, 2, 6, 3);
-        status.TextWrapping = TextWrapping.Wrap;
-        status.Foreground = KioskUi.BrowserGray;
-        status.TextAlignment = TextAlignment.Center;
-        status.Visibility = Visibility.Collapsed;
-        top.Children.Add(status);
-        Children.Add(top);
+        Children.Add(chrome);
 
         var content = new DockPanel();
         scrollTrack.Background = Brushes.White;
@@ -124,7 +115,7 @@ internal sealed class BrowserView : Grid, IDisposable
         keyboardPanel = new Viewbox { Child = new TouchKeyboard(SendKey, HideKeyboard) };
         keyboardPopup = Overlay(keyboardPanel);
 
-        LayoutUpdated += BrowserLayoutUpdated;
+        viewport.SizeChanged += ViewportSizeChanged;
         owner.Activated += OwnerActivationChanged;
         owner.Deactivated += OwnerActivationChanged;
         scrollTimer.Tick += ReadScroll;
@@ -132,8 +123,7 @@ internal sealed class BrowserView : Grid, IDisposable
 
     public async Task OpenAsync(KioskLink link)
     {
-        SetCaption(link.Title, link.Url);
-        loading = true;
+        SetCaption(link.SingleLineTitle, link.Url);
         try
         {
             var uri = await web.PrepareAsync(link.Url);
@@ -160,6 +150,11 @@ internal sealed class BrowserView : Grid, IDisposable
                     FinishReloadAnimation();
                 UpdateCaption();
             };
+            session.ContentLoading += (_, _) =>
+            {
+                documentReady = true;
+                PositionOverlays();
+            };
             session.ProcessFailed += (_, _) => StopReloadAnimation();
             session.HistoryChanged += (_, _) => UpdateCaption();
             session.SourceChanged += (_, _) => UpdateCaption();
@@ -178,11 +173,6 @@ internal sealed class BrowserView : Grid, IDisposable
         {
             if (!disposed)
                 web.ShowStartupError(error);
-        }
-        finally
-        {
-            loading = false;
-            PositionOverlays();
         }
     }
 
@@ -248,12 +238,6 @@ internal sealed class BrowserView : Grid, IDisposable
         }
     }
 
-    private void SetStatus(string message)
-    {
-        status.Text = message;
-        status.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
-    }
-
     private static VisitorButton BrowserButton(Image icon, Action click, string name)
     {
         var button = KioskUi.VisitorButton(icon, click, name);
@@ -278,7 +262,7 @@ internal sealed class BrowserView : Grid, IDisposable
     // while leaving keyboard focus in the web document, including inside frames.
     private Popup Overlay(UIElement child) => new()
     {
-        PlacementTarget = this,
+        PlacementTarget = viewport,
         Placement = PlacementMode.Relative,
         AllowsTransparency = true,
         Focusable = false,
@@ -286,31 +270,30 @@ internal sealed class BrowserView : Grid, IDisposable
         Child = child
     };
 
-    private void BrowserLayoutUpdated(object? sender, EventArgs e) => PositionOverlays();
+    private void ViewportSizeChanged(object sender, SizeChangedEventArgs e) => PositionOverlays();
 
     private void OwnerActivationChanged(object? sender, EventArgs e) => PositionOverlays();
 
     private void PositionOverlays()
     {
-        bool visible = !disposed && !loading && core != null && web.Element.Visibility == Visibility.Visible && owner.IsActive &&
+        bool visible = !disposed && documentReady && viewport.IsVisible && web.Element.Visibility == Visibility.Visible && owner.IsActive &&
                        viewport.ActualHeight > 0 && viewport.ActualWidth > 0;
         if (visible)
         {
             double width = viewport.ActualWidth;
             double height = viewport.ActualHeight;
-            var origin = viewport.TranslatePoint(new Point(), this);
             const double inset = 35;
             const double controlsHeight = 64 * 2 + 9;
-            double controlsX = origin.X + Math.Max(0, width - 71);
+            double controlsX = Math.Max(0, width - 71);
             upPopup.HorizontalOffset = bottomControlsPopup.HorizontalOffset = controlsX;
-            upPopup.VerticalOffset = origin.Y + Math.Min(inset, Math.Max(0, height - controlsHeight - 64 - inset));
-            bottomControlsPopup.VerticalOffset = origin.Y + Math.Max(0, height - controlsHeight - inset);
+            upPopup.VerticalOffset = Math.Min(inset, Math.Max(0, height - controlsHeight - 64 - inset));
+            bottomControlsPopup.VerticalOffset = Math.Max(0, height - controlsHeight - inset);
             double sideInset = Math.Min(82, width / 5);
             const double keyboardAspect = TouchKeyboard.DesignWidth / TouchKeyboard.DesignHeight;
             keyboardPanel.Width = Math.Min(TouchKeyboard.DesignWidth, Math.Min(Math.Max(0, width - 2 * sideInset), height * 0.70 * keyboardAspect));
             keyboardPanel.Height = keyboardPanel.Width / keyboardAspect;
-            keyboardPopup.HorizontalOffset = origin.X + (width - keyboardPanel.Width) / 2;
-            keyboardPopup.VerticalOffset = origin.Y + Math.Max(0, height - keyboardPanel.Height);
+            keyboardPopup.HorizontalOffset = (width - keyboardPanel.Width) / 2;
+            keyboardPopup.VerticalOffset = Math.Max(0, height - keyboardPanel.Height);
         }
         upPopup.IsOpen = bottomControlsPopup.IsOpen = visible;
         keyboardIcon.Source = keyboardVisible ? keyboardActiveImage : keyboardInactiveImage;
@@ -410,7 +393,7 @@ internal sealed class BrowserView : Grid, IDisposable
         keyboardPopup.IsOpen = false;
         owner.Activated -= OwnerActivationChanged;
         owner.Deactivated -= OwnerActivationChanged;
-        LayoutUpdated -= BrowserLayoutUpdated;
+        viewport.SizeChanged -= ViewportSizeChanged;
         web.Dispose();
     }
 }
